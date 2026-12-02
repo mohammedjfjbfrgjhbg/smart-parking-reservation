@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="900" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#17222C"/><stop offset="0.55" stop-color="#0D131A"/><stop offset="1" stop-color="#080B10"/>
+    </linearGradient>
+    <linearGradient id="floor" x1="600" y1="430" x2="600" y2="900" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#26323E"/><stop offset="1" stop-color="#111820"/>
+    </linearGradient>
+    <linearGradient id="car" x1="390" y1="430" x2="790" y2="700" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7B8998"/><stop offset="0.4" stop-color="#2C3A48"/><stop offset="1" stop-color="#101820"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="480" y1="420" x2="700" y2="540" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8FD8F0" stop-opacity="0.75"/><stop offset="1" stop-color="#1B3444" stop-opacity="0.95"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientTransform="translate(600 470) rotate(90) scale(430 520)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#75F779" stop-opacity="0.34"/><stop offset="1" stop-color="#75F779" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="line" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#75F779"/><stop offset="1" stop-color="#75F779" stop-opacity="0.05"/></linearGradient>
+    <filter id="blur"><feGaussianBlur stdDeviation="28"/></filter>
+    <filter id="shadow" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="0" dy="24" stdDeviation="22" flood-color="#000" flood-opacity="0.6"/></filter>
+  </defs>
+
+  <rect width="1200" height="900" rx="40" fill="url(#bg)"/>
+  <rect width="1200" height="900" rx="40" fill="url(#glow)"/>
+
+  <!-- Architecture: piliers et plafond -->
+  <path d="M0 0H1200V210L600 330L0 210V0Z" fill="#1A2530"/>
+  <path d="M0 210L600 330L1200 210" stroke="#2E3B49" stroke-width="3"/>
+  <path d="M120 0V236L300 276V0M1080 0V236L900 276V0" stroke="#26333F" stroke-width="14"/>
+  <g stroke="#3B4A59" stroke-width="2" opacity="0.65">
+    <path d="M0 80H1200M0 145H1200M0 175L600 292L1200 175"/>
+  </g>
+  <g fill="#75F779" opacity="0.55">
+    <rect x="230" y="96" width="210" height="6" rx="3" filter="url(#blur)"/>
+    <rect x="760" y="96" width="210" height="6" rx="3" filter="url(#blur)"/>
+  </g>
+  <rect x="250" y="103" width="170" height="4" rx="2" fill="#C7FFC9" opacity="0.8"/>
+  <rect x="780" y="103" width="170" height="4" rx="2" fill="#C7FFC9" opacity="0.8"/>
+
+  <!-- Sol en perspective -->
+  <path d="M0 330L600 210L1200 330V900H0V330Z" fill="url(#floor)"/>
+  <g stroke="#3A4855" stroke-width="2" opacity="0.55">
+    <path d="M600 210L-120 900M600 210L120 900M600 210L360 900M600 210L600 900M600 210L840 900M600 210L1080 900M600 210L1320 900"/>
+  </g>
+  <g stroke="#26323E" stroke-width="2" opacity="0.8">
+    <path d="M0 430H1200M0 560H1200M0 720H1200"/>
+  </g>
+
+  <!-- Places de parking au sol -->
+  <g stroke="url(#line)" stroke-width="5" opacity="0.8">
+    <path d="M70 620V760M220 590V750M370 560V740M830 560V740M980 590V750M1130 620V760"/>
+    <path d="M70 760H370M830 740H1130" stroke-width="4"/>
+  </g>
+  <g fill="#75F779" opacity="0.12">
+    <rect x="82" y="630" width="120" height="120" rx="8"/>
+    <rect x="992" y="600" width="120" height="140" rx="8"/>
+  </g>
+
+  <!-- Voiture -->
+  <g filter="url(#shadow)">
+    <path d="M370 620C380 570 420 548 480 536L520 452C532 420 560 404 600 404H700C740 404 768 420 780 452L820 536C880 548 920 570 930 620L946 690C952 720 930 738 898 738H402C370 738 348 720 354 690L370 620Z" fill="url(#car)"/>
+    <path d="M520 452C532 422 558 412 600 412H700C742 412 768 422 780 452L798 516H502L520 452Z" fill="url(#glass)"/>
+    <path d="M600 412V516" stroke="#223443" stroke-width="8"/>
+    <path d="M370 620H930L946 690H354L370 620Z" fill="#16202A" opacity="0.55"/>
+    <path d="M396 674C400 652 420 640 446 640H754C780 640 800 652 804 674L810 706H390L396 674Z" fill="#0C1218"/>
+    <circle cx="470" cy="706" r="48" fill="#0A0E13" stroke="#2E3B49" stroke-width="10"/>
+    <circle cx="730" cy="706" r="48" fill="#0A0E13" stroke="#2E3B49" stroke-width="10"/>
+    <circle cx="470" cy="706" r="18" fill="#3A4855"/>
+    <circle cx="730" cy="706" r="18" fill="#3A4855"/>
+    <rect x="372" y="592" width="34" height="18" rx="9" fill="#E8FFF0"/>
+    <rect x="794" y="592" width="34" height="18" rx="9" fill="#EF4444"/>
+    <path d="M430 556C520 540 680 540 770 556" stroke="#9FB4C6" stroke-width="3" opacity="0.4"/>
+  </g>
+
+  <!-- Panneau P néon -->
+  <g transform="translate(910 250)">
+    <rect x="0" y="0" width="150" height="170" rx="28" fill="#101A16" stroke="#75F779" stroke-width="6"/>
+    <text x="75" y="118" text-anchor="middle" font-family="Manrope, Arial, sans-serif" font-size="104" font-weight="800" fill="#75F779">P</text>
+  </g>
+
+  <g opacity="0.6">
+    <circle cx="180" cy="280" r="4" fill="#75F779"/><circle cx="250" cy="310" r="3" fill="#75F779"/>
+    <circle cx="1020" cy="500" r="4" fill="#75F779"/><circle cx="1090" cy="540" r="3" fill="#75F779"/>
+  </g>
+</svg>

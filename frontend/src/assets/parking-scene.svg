@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" fill="none">
+  <defs>
+    <linearGradient id="b" x1="0" y1="0" x2="800" y2="500" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#243342"/><stop offset="0.5" stop-color="#151D27"/><stop offset="1" stop-color="#0C1117"/>
+    </linearGradient>
+    <radialGradient id="g" cx="0" cy="0" r="1" gradientTransform="translate(400 300) rotate(90) scale(260 400)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#75F779" stop-opacity="0.23"/><stop offset="1" stop-color="#75F779" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="l" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#75F779"/><stop offset="1" stop-color="#75F779" stop-opacity="0.08"/></linearGradient>
+  </defs>
+  <rect width="800" height="500" fill="url(#b)"/>
+  <rect width="800" height="500" fill="url(#g)"/>
+  <g stroke="#344452" stroke-width="2" opacity="0.6"><path d="M0 120H800M0 220H800M0 340H800"/></g>
+  <g stroke="url(#l)" stroke-width="5" opacity="0.85">
+    <path d="M90 250V410M250 250V410M410 250V410M570 250V410M730 250V410"/>
+    <path d="M90 410H730"/>
+  </g>
+  <g fill="#75F779" opacity="0.13">
+    <rect x="105" y="265" width="130" height="135" rx="8"/>
+    <rect x="425" y="265" width="130" height="135" rx="8"/>
+  </g>
+  <g opacity="0.9">
+    <path d="M275 330C282 300 305 290 345 284L375 226C384 205 402 196 430 196H520C548 196 566 205 575 226L605 284C645 290 668 300 675 330L686 385C690 405 676 418 654 418H296C274 418 260 405 264 385L275 330Z" fill="#263645" stroke="#3E5060" stroke-width="3"/>
+    <path d="M375 226C384 205 402 196 430 196H520C548 196 566 205 575 226L588 272H362L375 226Z" fill="#2E5A6B"/>
+    <path d="M475 196V272" stroke="#1A2B36" stroke-width="6"/>
+    <circle cx="360" cy="418" r="34" fill="#0A0E13" stroke="#3E5060" stroke-width="8"/>
+    <circle cx="590" cy="418" r="34" fill="#0A0E13" stroke="#3E5060" stroke-width="8"/>
+    <path d="M280 350H670" stroke="#75F779" stroke-width="3" opacity="0.45"/>
+  </g>
+  <g fill="#75F779" opacity="0.75">
+    <rect x="60" y="70" width="180" height="5" rx="2.5" filter="url(#g)"/>
+    <rect x="560" y="70" width="180" height="5" rx="2.5"/>
+  </g>
+</svg>
