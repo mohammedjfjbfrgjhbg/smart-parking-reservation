@@ -1,7 +1,18 @@
 import axios from 'axios';
 
-const raw = (import.meta.env.VITE_API_URL || '/api').trim();
-const baseURL = raw.endsWith('/') ? raw.slice(0, -1) : raw;
+function resolveApiBaseUrl() {
+  const raw = (import.meta.env.VITE_API_URL || '/api').trim();
+  const isRemoteClient =
+    typeof window !== 'undefined' &&
+    !['localhost', '127.0.0.1'].includes(window.location.hostname);
+  // When accessed from a phone (LAN IP or HTTPS tunnel), route through same-origin Vite proxy
+  if (isRemoteClient && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(raw)) {
+    return '/api';
+  }
+  return raw.endsWith('/') ? raw.slice(0, -1) : raw;
+}
+
+const baseURL = resolveApiBaseUrl();
 
 export const api = axios.create({
   baseURL,

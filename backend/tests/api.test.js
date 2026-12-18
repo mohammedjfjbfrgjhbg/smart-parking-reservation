@@ -335,7 +335,7 @@ test('Regular user can switch to Admin Parking with floors and vehicleType via /
   assert.equal(secondParkingAttempt.body.code, 'PARKING_LIMIT_REACHED');
 });
 
-test('Smart GPS reservation: +15m traffic extension, auto-accept at <= 10m, and auto-reject when still far (> 10m)', async () => {
+test('Smart GPS reservation: +15m traffic extension, auto-accept at <= 15m, and auto-reject when still far (> 15m)', async () => {
   // 1) Alice reserves from ~250m away
   const bookA = await request
     .post('/api/reservations')
@@ -349,7 +349,7 @@ test('Smart GPS reservation: +15m traffic extension, auto-accept at <= 10m, and 
     });
   assert.equal(bookA.status, 201, bookA.body.message);
   const resA = bookA.body.data.reservation;
-  assert.equal(resA.arrivalRadiusMeters, 10);
+  assert.equal(resA.arrivalRadiusMeters, 15);
   assert.equal(resA.estimatedArrivalMinutes, 15);
   assert.ok(resA.expiresAt);
   assert.ok(resA.lastDistanceMeters >= 200);
@@ -411,4 +411,57 @@ test('Smart GPS reservation: +15m traffic extension, auto-accept at <= 10m, and 
   assert.equal(rejectPing.body.data.reservation.status, 'cancelled');
   assert.equal(rejectPing.body.data.reservation.cancelReason, 'gps_no_show_expired');
   assert.equal(rejectPing.body.data.reservation.spot.status, 'free');
+});
+
+test('Admin QR Code Scan: 1st scan checks in, 2nd scan checks out with MAD billing & revenue stats', async () => {
+  const book = await request
+    .post('/api/reservations')
+    .set(bearer(userAToken))
+    .send({ parkingId: mainParking.id, floor: 1 });
+  assert.equal(book.status, 201);
+  const { referenceCode } = book.body.data.reservation;
+
+  // Another parking's admin CANNOT scan mainParking's QR -> 403 NOT_PARKING_OWNER
+  const wrongAdminScan = await request
+    .post('/api/reservations/scan')
+    .set(bearer(fullAdminToken))
+    .send({ code: JSON.stringify({ ref: referenceCode, pid: mainParking.id }) });
+  assert.equal(wrongAdminScan.status, 403);
+  assert.equal(wrongAdminScan.body.code, 'NOT_PARKING_OWNER');
+
+  // 1st scan by owner Admin -> Entry Check-In (occupied)
+  const scanIn = await request
+    .post('/api/reservations/scan')
+    .set(bearer(adminToken))
+    .send({ code: JSON.stringify({ ref: referenceCode, pid: mainParking.id }) });
+  assert.equal(scanIn.status, 200, scanIn.body.message);
+  assert.equal(scanIn.body.data.action, 'checked_in');
+  assert.equal(scanIn.body.data.reservation.status, 'checked_in');
+  assert.equal(scanIn.body.data.reservation.spot.status, 'occupied');
+
+  // 2nd scan by owner Admin -> Exit Check-Out + automatic billing (10 MAD/hr -> 10 MAD minimum 1h)
+  const scanOut = await request
+    .post('/api/reservations/scan')
+    .set(bearer(adminToken))
+    .send({ code: referenceCode });
+  assert.equal(scanOut.status, 200, scanOut.body.message);
+  assert.equal(scanOut.body.data.action, 'checked_out');
+  assert.equal(scanOut.body.data.reservation.status, 'completed');
+  assert.equal(scanOut.body.data.reservation.spot.status, 'free');
+  assert.ok(scanOut.body.data.reservation.durationMinutes >= 1);
+  assert.equal(scanOut.body.data.reservation.totalAmountMad, 10);
+
+  // Admin statistics reflect live MAD revenue
+  const stats = await request.get('/api/statistics').set(bearer(adminToken));
+  assert.equal(stats.status, 200);
+  assert.equal(stats.body.data.summary.todayRevenueMad, 10);
+  assert.equal(stats.body.data.summary.totalRevenueMad, 10);
+
+  // 3rd scan on completed pass -> 409 QR_PASS_INACTIVE
+  const scanAgain = await request
+    .post('/api/reservations/scan')
+    .set(bearer(adminToken))
+    .send({ code: referenceCode });
+  assert.equal(scanAgain.status, 409);
+  assert.equal(scanAgain.body.code, 'QR_PASS_INACTIVE');
 });

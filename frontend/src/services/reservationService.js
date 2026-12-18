@@ -61,4 +61,9 @@ export const reservationService = {
     const response = await api.patch(`/reservations/${id}/check-out`);
     return extractData(response).reservation;
   },
+
+  async scanQr(code) {
+    const response = await api.post('/reservations/scan', { code });
+    return extractData(response);
+  },
 };

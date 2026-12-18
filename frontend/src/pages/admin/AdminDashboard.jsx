@@ -22,7 +22,7 @@ import {
   MapPin,
   RefreshCw,
   TrendingUp,
-  Users,
+  Wallet,
 } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader.jsx';
 import { StatCard } from '../../components/common/StatCard.jsx';
@@ -35,9 +35,9 @@ import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
 import { formatDateTime } from '../../utils/format.js';
 
 const STATUS_COLORS = {
-  reserved: '#FBBF24',
+  reserved: '#9CA3AF',
   checked_in: '#75F779',
-  completed: '#60A5FA',
+  completed: '#E5E7EB',
   cancelled: '#EF4444',
 };
 
@@ -115,20 +115,20 @@ export function AdminDashboard() {
           label="Live Occupancy"
           value={`${summary.occupancyRate}%`}
           hint={`${summary.busySpots}/${summary.totalSpots} spots busy`}
-          tone="blue"
+          tone="neutral"
         />
         <StatCard
           icon={MapPin}
           label="Free Bays Now"
           value={summary.freeSpots}
           hint={`Out of ${summary.totalSpots} bays in your parking`}
-          tone="warning"
+          tone="primary"
         />
         <StatCard
-          icon={Users}
-          label="Drivers"
-          value={summary.totalUsers}
-          hint={`${summary.totalReservations} total passes`}
+          icon={Wallet}
+          label="Revenue (MAD)"
+          value={`${summary.todayRevenueMad || 0} MAD`}
+          hint={`Total cumulé : ${summary.totalRevenueMad || 0} MAD`}
           tone="neutral"
         />
       </div>
@@ -263,7 +263,17 @@ export function AdminDashboard() {
                   {res.parking?.name} · {res.floorName} · {formatDateTime(res.reservedAt)}
                 </p>
               </div>
-              <StatusBadge status={res.status} />
+              <div className="flex items-center gap-2">
+                {res.status === 'completed' && res.totalAmountMad > 0 && (
+                  <span className="rounded-xl border border-primary/35 bg-primary/12 px-2.5 py-1 font-extrabold text-primary">
+                    {res.durationMinutes >= 60
+                      ? `${Math.floor(res.durationMinutes / 60)}h ${res.durationMinutes % 60}m`
+                      : `${res.durationMinutes} min`}{' '}
+                    · {res.totalAmountMad} MAD
+                  </span>
+                )}
+                <StatusBadge status={res.status} />
+              </div>
             </div>
           ))}
         </div>

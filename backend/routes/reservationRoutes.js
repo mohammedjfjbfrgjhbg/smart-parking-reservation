@@ -3,6 +3,7 @@ import * as reservationController from '../controllers/reservationController.js'
 import { requireAdmin, requireAuth } from '../middlewares/auth.js';
 import { validate } from '../middlewares/validate.js';
 import {
+  qrScanSchema,
   reassignSpotSchema,
   reservationCreateSchema,
   reservationGpsPingSchema,
@@ -19,6 +20,14 @@ router.get(
 );
 
 router.post('/', requireAuth, validate(reservationCreateSchema), reservationController.create);
+
+router.post(
+  '/scan',
+  requireAuth,
+  requireAdmin,
+  validate(qrScanSchema),
+  reservationController.scanQr,
+);
 
 router.post(
   '/:id/gps-ping',

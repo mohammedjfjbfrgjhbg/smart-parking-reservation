@@ -32,7 +32,7 @@ import { trimRouteFromPosition } from '../utils/routeHelpers.js';
 import { formatKm, resolveImageUrl } from '../utils/format.js';
 import { cn } from '../utils/cn.js';
 
-const ARRIVAL_THRESHOLD_METERS = 10;
+const ARRIVAL_THRESHOLD_METERS = 15;
 
 /**
  * Interpolates smooth waypoints along a Mapbox route so Simulate Drive visibly glides along the road

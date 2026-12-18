@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   LogOut,
+  Receipt,
   RefreshCw,
   Search,
   UserCheck,
@@ -12,6 +13,7 @@ import { PageHeader } from '../../components/common/PageHeader.jsx';
 import { StatusBadge } from '../../components/common/Badge.jsx';
 import { LoadingScreen } from '../../components/common/Spinner.jsx';
 import { EmptyState } from '../../components/common/EmptyState.jsx';
+import { ParkingReceiptModal } from '../../components/parking/ParkingReceiptModal.jsx';
 import { reservationService } from '../../services/reservationService.js';
 import { apiError } from '../../services/api.js';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -29,6 +31,7 @@ export function AdminReservations() {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('');
   const [search, setSearch] = useState('');
+  const [receiptItem, setReceiptItem] = useState(null);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -75,6 +78,29 @@ export function AdminReservations() {
       load();
     } catch (error) {
       toast.error(apiError(error, 'Action failed.'));
+    }
+  };
+
+  const handleCheckOut = async (item) => {
+    try {
+      const completed = await reservationService.checkOut(item.id);
+      if (completed) {
+        setReceiptItem({
+          ...item,
+          ...completed,
+          parking: completed.parking || item.parking,
+          user: completed.user || item.user,
+          spot: completed.spot || item.spot,
+        });
+      }
+      toast.success(
+        completed?.totalAmountMad
+          ? `Sortie validée — Total : ${completed.totalAmountMad} MAD.`
+          : 'Checked out & spot freed.',
+      );
+      load();
+    } catch (error) {
+      toast.error(apiError(error, 'Check-out failed.'));
     }
   };
 
@@ -137,6 +163,21 @@ export function AdminReservations() {
                 <p className="text-xs text-muted">
                   {item.floorName} ({item.spot?.spotNumber}) · {formatDateTime(item.reservedAt)}
                 </p>
+                {item.status === 'completed' && item.totalAmountMad > 0 && (
+                  <div className="mt-2 inline-flex items-center gap-2 rounded-xl border border-primary/35 bg-primary/12 px-3 py-1 text-xs font-extrabold text-primary">
+                    <span>
+                      Durée :{' '}
+                      {item.durationMinutes >= 60
+                        ? `${Math.floor(item.durationMinutes / 60)}h ${item.durationMinutes % 60}min`
+                        : `${item.durationMinutes} min`}
+                    </span>
+                    <span>·</span>
+                    <span>Total : {item.totalAmountMad} MAD</span>
+                    <span className="text-[10px] font-semibold text-white/70">
+                      ({item.hourlyRate} MAD/h)
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-wrap gap-2">
@@ -153,10 +194,10 @@ export function AdminReservations() {
                   <>
                     <button
                       type="button"
-                      onClick={() => act(() => reservationService.checkOut(item.id), 'Checked out & spot freed.')}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-sky-400/30 bg-sky-400/15 px-3 py-2 text-xs font-bold text-sky-300"
+                      onClick={() => handleCheckOut(item)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-xs font-extrabold text-[#07140A] transition hover:bg-primary-soft"
                     >
-                      <LogOut size={13} /> Check-out
+                      <LogOut size={13} /> Sortie
                     </button>
                     <button
                       type="button"
@@ -166,6 +207,15 @@ export function AdminReservations() {
                       <XCircle size={13} /> Cancel
                     </button>
                   </>
+                )}
+                {item.status === 'completed' && (
+                  <button
+                    type="button"
+                    onClick={() => setReceiptItem(item)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-primary/35 bg-primary/15 px-3 py-2 text-xs font-extrabold text-primary transition hover:bg-primary/25"
+                  >
+                    <Receipt size={13} /> Ticket / Reçu
+                  </button>
                 )}
               </div>
             </div>
@@ -198,6 +248,8 @@ export function AdminReservations() {
       ) : (
         <EmptyState title="No Bookings Found" description="Try adjusting your filters." />
       )}
+
+      <ParkingReceiptModal receipt={receiptItem} onClose={() => setReceiptItem(null)} />
     </div>
   );
 }

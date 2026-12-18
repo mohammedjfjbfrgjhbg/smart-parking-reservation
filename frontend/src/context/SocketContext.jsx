@@ -6,9 +6,15 @@ const SocketContext = createContext({ socket: null, connected: false });
 
 function getSocketUrl() {
   const explicit = (import.meta.env.VITE_SOCKET_URL || '').trim();
-  if (explicit) return explicit;
   const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').trim();
-  return apiUrl.replace(/\/api\/?$/, '') || window.location.origin;
+  const candidate = explicit || apiUrl.replace(/\/api\/?$/, '');
+  const isRemoteClient =
+    typeof window !== 'undefined' &&
+    !['localhost', '127.0.0.1'].includes(window.location.hostname);
+  if (isRemoteClient && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(candidate)) {
+    return window.location.origin;
+  }
+  return candidate || window.location.origin;
 }
 
 export function SocketProvider({ children }) {

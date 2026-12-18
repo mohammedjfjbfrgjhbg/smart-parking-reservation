@@ -4,7 +4,7 @@ import ParkingSpot from '../models/ParkingSpot.js';
 import Reservation from '../models/Reservation.js';
 import { emitRealtime } from '../config/socket.js';
 import { AppError } from '../utils/AppError.js';
-import { emitParkingUpdated } from './parkingService.js';
+import { assertParkingOwner, emitParkingUpdated } from './parkingService.js';
 
 export const POPULATE_RESERVATION = [
   { path: 'userId', select: 'name email' },
@@ -12,7 +12,7 @@ export const POPULATE_RESERVATION = [
   { path: 'parkingSpotId', select: 'spotNumber floor status isActive' },
 ];
 
-const ARRIVAL_RADIUS_METERS = 10;
+const ARRIVAL_RADIUS_METERS = 15;
 const TRAFFIC_EXTENSION_MINUTES = 15;
 const DEFAULT_ETA_MINUTES = 15;
 
@@ -121,6 +121,9 @@ export function serializeReservation(reservation) {
     lastGpsAt: object.lastGpsAt || null,
     arrivalVerified: Boolean(object.arrivalVerified),
     cancelReason: object.cancelReason || null,
+    hourlyRate: object.hourlyRate ?? parking?.pricePerHour ?? 10,
+    durationMinutes: object.durationMinutes ?? 0,
+    totalAmountMad: object.totalAmountMad ?? 0,
     createdAt: object.createdAt,
     canCancel: object.status === 'reserved',
   };
@@ -289,6 +292,9 @@ export async function createInstantReservation({
       lastGpsAt: Number.isFinite(userLat) ? now : null,
       arrivalVerified: false,
       cancelReason: null,
+      hourlyRate: parking.pricePerHour ?? 10,
+      durationMinutes: 0,
+      totalAmountMad: 0,
     });
     claimedSpot.currentReservationId = reservation._id;
     await claimedSpot.save();
@@ -434,14 +440,31 @@ export async function reassignReservationSpot(reservationId, newSpotId) {
   return serialized;
 }
 
+function computeBilling(reservation, endDate = new Date(), fallbackRate = 10) {
+  const startRef = reservation.checkedInAt || reservation.reservedAt || endDate;
+  const elapsedMs = Math.max(60_000, endDate.getTime() - new Date(startRef).getTime());
+  const durationMinutes = Math.max(1, Math.round(elapsedMs / 60_000));
+  const rate = Number(reservation.hourlyRate ?? fallbackRate) || 0;
+  const billableHours = Math.max(1, Math.ceil(durationMinutes / 60));
+  const totalAmountMad = Math.round(billableHours * rate);
+  return { durationMinutes, hourlyRate: rate, totalAmountMad };
+}
+
 export async function checkOutReservation(reservationId) {
   const reservation = await findReservationOr404(reservationId);
   if (!['reserved', 'checked_in'].includes(reservation.status)) {
     throw new AppError('Reservation is already closed.', 409, 'INVALID_RESERVATION_STATE');
   }
 
+  const parking = await Parking.findById(reservation.parkingId).select('pricePerHour').lean();
+  const now = new Date();
+  const billing = computeBilling(reservation, now, parking?.pricePerHour ?? 10);
+
   reservation.status = 'completed';
-  reservation.completedAt = new Date();
+  reservation.completedAt = now;
+  reservation.hourlyRate = billing.hourlyRate;
+  reservation.durationMinutes = billing.durationMinutes;
+  reservation.totalAmountMad = billing.totalAmountMad;
   await reservation.save();
 
   const spot = await ParkingSpot.findByIdAndUpdate(
@@ -453,6 +476,63 @@ export async function checkOutReservation(reservationId) {
   const serialized = await populateReservation(reservation);
   await emitReservationUpdates(serialized, spot);
   return serialized;
+}
+
+/**
+ * Smart QR Code Gate Scanner for Parking Admin:
+ * - First scan (when status === 'reserved') -> Entry Check-In (bay becomes Occupied RED, billing starts)
+ * - Exit scan (when status === 'checked_in', whether via QR or GPS Auto-Arrival) -> Check-Out + Billing Receipt + Bay Freed!
+ */
+export async function scanReservationQr({ code, adminUser }) {
+  let referenceCode = String(code || '').trim();
+  if (referenceCode.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(referenceCode);
+      referenceCode = String(parsed.ref || parsed.referenceCode || parsed.code || '').trim();
+    } catch {
+      // treat raw string as code
+    }
+  }
+  referenceCode = referenceCode.toUpperCase();
+
+  if (!referenceCode) {
+    throw new AppError('QR Code invalide ou illisible.', 400, 'INVALID_QR_CODE');
+  }
+
+  const reservation = await Reservation.findOne({ referenceCode });
+  if (!reservation) {
+    throw new AppError(`Pass introuvable (${referenceCode}).`, 404, 'RESERVATION_NOT_FOUND');
+  }
+
+  const parking = await Parking.findById(reservation.parkingId);
+  if (!parking) {
+    throw new AppError('Parking introuvable.', 404, 'PARKING_NOT_FOUND');
+  }
+  assertParkingOwner(parking, adminUser);
+
+  if (reservation.status === 'reserved') {
+    const updated = await checkInReservation(reservation._id);
+    return {
+      action: 'checked_in',
+      message: `Entrée validée par QR Code — ${updated.user?.name || 'Conducteur'} (${updated.spot?.spotNumber || updated.floorName}).`,
+      reservation: updated,
+    };
+  }
+
+  if (reservation.status === 'checked_in') {
+    const updated = await checkOutReservation(reservation._id);
+    return {
+      action: 'checked_out',
+      message: `Sortie validée — Total à régler : ${updated.totalAmountMad} MAD (${updated.durationMinutes} min).`,
+      reservation: updated,
+    };
+  }
+
+  throw new AppError(
+    `Ce pass (${referenceCode}) est déjà ${reservation.status === 'completed' ? 'terminé' : 'annulé'}.`,
+    409,
+    'QR_PASS_INACTIVE',
+  );
 }
 
 export async function adminSetSpotStatus(spotId, newStatus) {

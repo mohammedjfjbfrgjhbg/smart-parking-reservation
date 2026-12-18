@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Clock3,
   LayoutGrid,
+  LogOut,
   ShieldCheck,
   TerminalSquare,
   XCircle,
@@ -107,7 +108,7 @@ function NavItem({ item }) {
 export function AdminLayout() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const toast = useToast();
   const { socket } = useSocket();
 
@@ -270,6 +271,16 @@ export function AdminLayout() {
         >
           <ArrowLeft size={16} /> Back to Client App
         </Link>
+        <button
+          type="button"
+          onClick={() => {
+            logout();
+            navigate('/login', { replace: true });
+          }}
+          className="mt-2 flex items-center gap-3 rounded-2xl border border-danger/25 bg-danger/[0.08] px-3.5 py-3 text-xs font-bold text-danger transition hover:bg-danger/15"
+        >
+          <LogOut size={16} /> Se déconnecter
+        </button>
         <div className="mt-2 flex items-center gap-2 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
           <TerminalSquare size={15} className="text-primary" />
           <span className="text-[10px] font-semibold text-muted">Socket.IO Real-Time Sync</span>
@@ -307,6 +318,12 @@ export function AdminLayout() {
                   <div className="rounded-xl border border-white/[0.07] bg-[#131920] px-3 py-1.5 text-center">
                     <span className="block text-[9px] font-bold uppercase text-muted">Total Spots</span>
                     <span className="text-xs font-extrabold text-white">{kpi.totalSpots}</span>
+                  </div>
+                  <div className="rounded-xl border border-primary/25 bg-primary/[0.08] px-3 py-1.5 text-center">
+                    <span className="block text-[9px] font-bold uppercase text-primary">Revenue</span>
+                    <span className="text-xs font-extrabold text-primary">
+                      {kpi.totalRevenueMad || 0} MAD
+                    </span>
                   </div>
                 </div>
               )}

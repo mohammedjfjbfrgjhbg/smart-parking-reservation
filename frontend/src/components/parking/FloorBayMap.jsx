@@ -110,6 +110,7 @@ export function FloorBayMap({
   floors = [],
   currentFloor = null,
   spots = [],
+  spotReservations = {},
   selectedSpotId = null,
   onSelectSpot,
   onSelectFloor,
@@ -221,6 +222,7 @@ export function FloorBayMap({
         >
           {list.map((spot) => {
             const spotId = spot.id || spot._id;
+            const linkedRes = mode === 'admin' ? spotReservations[spotId] : null;
             const isSelected = mode === 'client' && spotId === selectedSpotId;
             const isClickable = mode === 'admin' || spot.status === 'free';
             const variant = resolveSpotVariant(spot, isSelected);
@@ -234,18 +236,27 @@ export function FloorBayMap({
                 onClick={() => handleBayClick(spot)}
                 title={
                   mode === 'admin'
-                    ? `${code} (${spot.status}) — Click to switch ${spot.status === 'occupied' ? 'Free (Green)' : 'Occupied (Red)'}`
+                    ? linkedRes
+                      ? `${code} · ${linkedRes.user?.name || 'Client'} (${linkedRes.referenceCode}) — Cliquez pour les détails`
+                      : `${code} (${spot.status}) — Cliquez pour inspecter ou changer`
                     : `${code} (${spot.status})`
                 }
                 className={cn(
                   'group relative flex h-14 w-full items-center justify-center px-1.5 transition-all',
                   isClickable ? 'cursor-pointer hover:bg-white/[0.06]' : 'cursor-not-allowed opacity-90',
                   spot.status === 'occupied' && 'bg-[#EF4444]/[0.08]',
+                  spot.status === 'reserved' && 'bg-white/[0.05]',
                   spot.status === 'free' && 'bg-[#4ADE80]/[0.05]',
                   isSelected &&
-                    'z-20 rounded-md border border-[#4ADE80] bg-[#4ADE80]/18 shadow-[0_0_22px_rgba(74,222,128,0.5)]',
+                    'z-20 rounded-md border border-[#4ADE80] bg-[#4ADE80]/18',
                 )}
               >
+                {linkedRes && (
+                  <span
+                    className="pointer-events-none absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-primary ring-2 ring-[#0B0E11]"
+                    aria-hidden="true"
+                  />
+                )}
                 <span
                   className={cn(
                     'pointer-events-none absolute top-0 h-1.5 w-[1px] bg-white/30',
@@ -319,6 +330,7 @@ export function FloorBayMap({
         <div className="flex flex-col gap-2.5">
           {list.map((spot) => {
             const spotId = spot.id || spot._id;
+            const linkedRes = mode === 'admin' ? spotReservations[spotId] : null;
             const isSelected = mode === 'client' && spotId === selectedSpotId;
             const isClickable = mode === 'admin' || spot.status === 'free';
             const variant = resolveSpotVariant(spot, isSelected);
@@ -332,7 +344,9 @@ export function FloorBayMap({
                   onClick={() => handleBayClick(spot)}
                   title={
                     mode === 'admin'
-                      ? `${code} (${spot.status}) — Click to switch ${spot.status === 'occupied' ? 'Free (Green)' : 'Occupied (Red)'}`
+                      ? linkedRes
+                        ? `${code} · ${linkedRes.user?.name || 'Client'} (${linkedRes.referenceCode}) — Cliquez pour les détails`
+                        : `${code} (${spot.status}) — Cliquez pour inspecter ou changer`
                       : `${code} (${spot.status})`
                   }
                   style={{ transform: `skewY(${skewDeg}deg)` }}
@@ -341,11 +355,17 @@ export function FloorBayMap({
                     isClickable ? 'cursor-pointer hover:border-white/50 hover:bg-white/[0.06]' : 'cursor-not-allowed',
                     spot.status === 'occupied' && 'border-[#EF4444]/35 bg-[#EF4444]/[0.09]',
                     spot.status === 'free' && 'border-[#4ADE80]/25 bg-[#4ADE80]/[0.05]',
-                    spot.status === 'reserved' && 'border-[#F59E0B]/35 bg-[#F59E0B]/[0.09]',
+                    spot.status === 'reserved' && 'border-white/30 bg-white/[0.06]',
                     isSelected &&
-                      'z-20 rounded-lg border-2 border-[#4ADE80] bg-[#4ADE80]/20 shadow-[0_0_28px_rgba(74,222,128,0.55)]',
+                      'z-20 rounded-lg border-2 border-[#4ADE80] bg-[#4ADE80]/20',
                   )}
                 >
+                  {linkedRes && (
+                    <span
+                      className="pointer-events-none absolute right-2 top-2 h-2 w-2 rounded-full bg-primary ring-2 ring-[#0B0E11]"
+                      aria-hidden="true"
+                    />
+                  )}
                   {isSelected && (
                     <>
                       <span className="pointer-events-none absolute left-1.5 top-1.5 h-2 w-2 border-l-2 border-t-2 border-white/90" />
@@ -457,8 +477,7 @@ export function FloorBayMap({
             </span>
             {mode === 'admin' && (
               <span className="text-[11px] font-semibold text-white/55">
-                Click any vehicle: <strong className="text-[#4ADE80]">Green (Free)</strong> ↔{' '}
-                <strong className="text-[#EF4444]">Red (Occupied)</strong>
+                Cliquez sur une place pour voir le conducteur ou changer son statut
               </span>
             )}
           </div>

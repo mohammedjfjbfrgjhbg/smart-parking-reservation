@@ -5,13 +5,13 @@ let io = null;
 
 function isOriginAllowed(origin) {
   if (!origin) return true;
+  if (env.nodeEnv === 'development') return true;
   if (env.clientUrls.includes(origin)) return true;
-  if (env.allowVercelPreviews) {
-    try {
-      if (/\.vercel\.app$/.test(new URL(origin).hostname)) return true;
-    } catch {
-      return false;
-    }
+  try {
+    const { hostname } = new URL(origin);
+    if (env.allowVercelPreviews && /\.vercel\.app$/.test(hostname)) return true;
+  } catch {
+    return false;
   }
   return false;
 }

@@ -156,6 +156,10 @@ export const reassignSpotSchema = z.object({
   spotId: objectId,
 });
 
+export const qrScanSchema = z.object({
+  code: z.string().trim().min(3, 'QR code invalide.').max(300),
+});
+
 export const parkingListQuerySchema = z.object({
   search: z.string().trim().max(120).optional().default(''),
   city: z.string().trim().max(80).optional().default(''),

@@ -102,6 +102,18 @@ const reservationSchema = new mongoose.Schema(
       enum: ['user_cancelled', 'admin_cancelled', 'gps_no_show_expired', null],
       default: null,
     },
+    hourlyRate: {
+      type: Number,
+      default: 10,
+    },
+    durationMinutes: {
+      type: Number,
+      default: 0,
+    },
+    totalAmountMad: {
+      type: Number,
+      default: 0,
+    },
   },
   {
     timestamps: { createdAt: true, updatedAt: true },

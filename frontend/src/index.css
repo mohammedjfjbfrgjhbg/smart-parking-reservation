@@ -191,3 +191,37 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* ── Official Printable Parking Exit Ticket ─────────────────── */
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  #printable-parking-ticket,
+  #printable-parking-ticket * {
+    visibility: visible !important;
+  }
+
+  #printable-parking-ticket {
+    position: fixed !important;
+    inset: 0 !important;
+    margin: 0 auto !important;
+    max-width: 420px !important;
+    height: fit-content !important;
+    background: #ffffff !important;
+    color: #0b0f14 !important;
+    border: 2px solid #0b0f14 !important;
+    box-shadow: none !important;
+  }
+
+  #printable-parking-ticket * {
+    color: #0b0f14 !important;
+    background: transparent !important;
+    border-color: #d1d5db !important;
+  }
+
+  #printable-parking-ticket .no-print {
+    display: none !important;
+  }
+}

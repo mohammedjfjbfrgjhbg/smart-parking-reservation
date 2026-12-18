@@ -8,7 +8,14 @@ const BACKEND_ORIGIN = API_BASE.replace(/\/api\/?$/, '');
 export function resolveImageUrl(url) {
   if (!url) return 'https://images.unsplash.com/photo-1506521781263-d8422e82f27a?auto=format&fit=crop&w=1200&q=80';
   if (/^https?:\/\//i.test(url) || url.startsWith('data:')) return url;
-  return `${BACKEND_ORIGIN}${url.startsWith('/') ? url : `/${url}`}`;
+  const normalizedPath = url.startsWith('/') ? url : `/${url}`;
+  const isRemoteClient =
+    typeof window !== 'undefined' &&
+    !['localhost', '127.0.0.1'].includes(window.location.hostname);
+  if (isRemoteClient && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(BACKEND_ORIGIN)) {
+    return normalizedPath;
+  }
+  return `${BACKEND_ORIGIN}${normalizedPath}`;
 }
 
 export function formatDate(date) {
@@ -55,13 +62,13 @@ export function statusLabel(status) {
 export function statusTone(status) {
   return (
     {
-      reserved: 'bg-warning/15 text-warning border border-warning/25',
-      checked_in: 'bg-primary/15 text-primary border border-primary/25',
-      completed: 'bg-white/10 text-muted border border-white/10',
+      reserved: 'bg-white/[0.07] text-white/90 border border-white/15',
+      checked_in: 'bg-primary/15 text-primary border border-primary/30',
+      completed: 'bg-white/[0.06] text-muted border border-white/10',
       cancelled: 'bg-danger/15 text-danger border border-danger/25',
-      free: 'bg-primary/15 text-primary border border-primary/25',
+      free: 'bg-primary/15 text-primary border border-primary/30',
       occupied: 'bg-danger/15 text-danger border border-danger/25',
-      available: 'bg-primary/15 text-primary border border-primary/25',
+      available: 'bg-primary/15 text-primary border border-primary/30',
       full: 'bg-danger/15 text-danger border border-danger/25',
     }[status] || 'bg-white/10 text-muted'
   );

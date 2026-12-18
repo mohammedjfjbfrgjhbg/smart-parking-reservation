@@ -80,22 +80,40 @@ export async function getStatistics({ date, parkingId, ownerId } = {}) {
     });
   }
 
-  const [totalReservations, activeReservations, todayReservations, recentRaw] = await Promise.all([
-    Reservation.countDocuments(scopedMatch),
-    Reservation.countDocuments({
-      status: { $in: ['reserved', 'checked_in'] },
-      ...scopedMatch,
-    }),
-    Reservation.countDocuments({
-      reservedAt: { $gte: startUtc.toJSDate(), $lt: endUtc.toJSDate() },
-      ...scopedMatch,
-    }),
-    Reservation.find(scopedMatch)
-      .sort({ reservedAt: -1 })
-      .limit(6)
-      .populate(POPULATE_RESERVATION)
-      .lean(),
-  ]);
+  const [totalReservations, activeReservations, todayReservations, recentRaw, revenueTotalAgg, revenueTodayAgg] =
+    await Promise.all([
+      Reservation.countDocuments(scopedMatch),
+      Reservation.countDocuments({
+        status: { $in: ['reserved', 'checked_in'] },
+        ...scopedMatch,
+      }),
+      Reservation.countDocuments({
+        reservedAt: { $gte: startUtc.toJSDate(), $lt: endUtc.toJSDate() },
+        ...scopedMatch,
+      }),
+      Reservation.find(scopedMatch)
+        .sort({ reservedAt: -1 })
+        .limit(6)
+        .populate(POPULATE_RESERVATION)
+        .lean(),
+      Reservation.aggregate([
+        { $match: { ...scopedMatch, status: 'completed' } },
+        { $group: { _id: null, total: { $sum: '$totalAmountMad' } } },
+      ]),
+      Reservation.aggregate([
+        {
+          $match: {
+            ...scopedMatch,
+            status: 'completed',
+            completedAt: { $gte: startUtc.toJSDate(), $lt: endUtc.toJSDate() },
+          },
+        },
+        { $group: { _id: null, total: { $sum: '$totalAmountMad' } } },
+      ]),
+    ]);
+
+  const totalRevenueMad = revenueTotalAgg?.[0]?.total || 0;
+  const todayRevenueMad = revenueTodayAgg?.[0]?.total || 0;
 
   const statusMap = new Map(statusGroups.map((g) => [g._id, g.count]));
   const statusBreakdown = ['reserved', 'checked_in', 'completed', 'cancelled'].map((status) => ({
@@ -119,6 +137,8 @@ export async function getStatistics({ date, parkingId, ownerId } = {}) {
       totalReservations,
       activeReservations,
       todayReservations,
+      todayRevenueMad,
+      totalRevenueMad,
       occupancyRate: roundRate(totalBusySpots, totalActiveSpots),
     },
     perParking,

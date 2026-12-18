@@ -13,6 +13,7 @@ import {
   findReservationOr404,
   processReservationGpsPing,
   reassignReservationSpot,
+  scanReservationQr,
   serializeReservation,
   sweepExpiredReservations,
 } from '../services/reservationService.js';
@@ -143,6 +144,18 @@ export const reassign = asyncHandler(async (req, res) => {
     success: true,
     message: 'Driver reassigned to new spot.',
     data: { reservation: updated },
+  });
+});
+
+export const scanQr = asyncHandler(async (req, res) => {
+  const result = await scanReservationQr({
+    code: req.body.code,
+    adminUser: req.user,
+  });
+  res.status(200).json({
+    success: true,
+    message: result.message,
+    data: result,
   });
 });
 

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Clock3, Layers, MapPin, Navigation, Ticket, XCircle } from 'lucide-react';
+import { Clock3, Layers, MapPin, Navigation, Receipt, Ticket, XCircle } from 'lucide-react';
 import { LoadingScreen } from '../components/common/Spinner.jsx';
 import { EmptyState } from '../components/common/EmptyState.jsx';
+import { ParkingReceiptModal } from '../components/parking/ParkingReceiptModal.jsx';
 import { reservationService } from '../services/reservationService.js';
 import { apiError } from '../services/api.js';
 import { useToast } from '../context/ToastContext.jsx';
@@ -25,6 +26,7 @@ export function MyReservations() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('all');
+  const [ticketItem, setTicketItem] = useState(null);
 
   const fetchHistory = useCallback(async () => {
     try {
@@ -129,6 +131,11 @@ export function MyReservations() {
                   <span className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#0B0E11] px-3 py-1.5 text-muted">
                     <Clock3 size={13} /> {formatDateTime(item.reservedAt)}
                   </span>
+                  {item.status === 'completed' && item.totalAmountMad > 0 && (
+                    <span className="inline-flex items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3 py-1.5 font-extrabold text-primary">
+                      {item.totalAmountMad} MAD · {item.durationMinutes} min
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -150,6 +157,15 @@ export function MyReservations() {
                     <XCircle size={13} /> Cancel
                   </button>
                 )}
+                {item.status === 'completed' && (
+                  <button
+                    type="button"
+                    onClick={() => setTicketItem(item)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-primary/35 bg-primary/15 px-3.5 py-2 text-xs font-extrabold text-primary transition hover:bg-primary/25"
+                  >
+                    <Receipt size={13} /> Ticket / Reçu
+                  </button>
+                )}
                 <Link
                   to={`/parkings/${item.parkingId}`}
                   className="ml-auto inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-bold text-white hover:border-primary/40"
@@ -169,6 +185,8 @@ export function MyReservations() {
           actionTo="/app"
         />
       )}
+
+      <ParkingReceiptModal receipt={ticketItem} onClose={() => setTicketItem(null)} />
     </div>
   );
 }

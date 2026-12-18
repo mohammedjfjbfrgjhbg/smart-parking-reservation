@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AlertTriangle,
   CheckCircle2,
   Clock3,
   Layers,
   MapPin,
   Navigation,
   Radio,
+  Receipt,
   ShieldAlert,
   Ticket,
   Timer,
@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import { LoadingScreen } from '../components/common/Spinner.jsx';
 import { EmptyState } from '../components/common/EmptyState.jsx';
+import { QrTicketCard } from '../components/parking/QrTicketCard.jsx';
+import { ParkingReceiptModal } from '../components/parking/ParkingReceiptModal.jsx';
 import { reservationService } from '../services/reservationService.js';
 import { apiError } from '../services/api.js';
 import { useToast } from '../context/ToastContext.jsx';
@@ -40,11 +42,13 @@ export function ActivePass() {
 
   const [pass, setPass] = useState(null);
   const [recentAutoRejected, setRecentAutoRejected] = useState(null);
+  const [recentReceipt, setRecentReceipt] = useState(null);
+  const [ticketModal, setTicketModal] = useState(null);
   const [loading, setLoading] = useState(true);
   const [cancelling, setCancelling] = useState(false);
-  const [pinging, setPinging] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const expiryTriggeredRef = useRef(false);
+  const hadActivePassRef = useRef(false);
 
   const loadActive = useCallback(async () => {
     try {
@@ -56,11 +60,28 @@ export function ActivePass() {
         const latestRejected = (list || []).find(
           (r) => r.status === 'cancelled' && r.cancelReason === 'gps_no_show_expired',
         );
-        if (latestRejected) {
+        const latestCompleted = (list || []).find(
+          (r) => r.status === 'completed' && r.totalAmountMad > 0,
+        );
+        // Show receipt if most recent closed reservation was a paid completed session
+        const firstClosed = (list || [])[0];
+        if (firstClosed?.status === 'completed' && firstClosed.totalAmountMad > 0) {
+          setRecentReceipt(firstClosed);
+          setRecentAutoRejected(null);
+          if (hadActivePassRef.current) {
+            setTicketModal(firstClosed);
+          }
+        } else if (latestRejected) {
           setRecentAutoRejected(latestRejected);
+          setRecentReceipt(null);
+        } else if (latestCompleted) {
+          setRecentReceipt(null);
         }
+        hadActivePassRef.current = false;
       } else {
+        hadActivePassRef.current = true;
         setRecentAutoRejected(null);
+        setRecentReceipt(null);
       }
     } catch (error) {
       toast.error(apiError(error, 'Unable to load active pass.'));
@@ -107,7 +128,6 @@ export function ActivePass() {
       silent = false,
     }) => {
       if (!pass || pass.status !== 'reserved') return;
-      if (!silent) setPinging(true);
       try {
         const result = await reservationService.pingGps(pass.id, {
           lat,
@@ -137,8 +157,6 @@ export function ActivePass() {
         }
       } catch (error) {
         if (!silent) toast.error(apiError(error, 'GPS update failed.'));
-      } finally {
-        if (!silent) setPinging(false);
       }
     },
     [pass, toast],
@@ -210,6 +228,44 @@ export function ActivePass() {
   if (!pass) {
     return (
       <div className="mx-auto max-w-2xl space-y-5 py-8">
+        {recentReceipt && (
+          <div className="rounded-3xl border border-primary/35 bg-[#12171D] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <CheckCircle2 size={24} className="mt-0.5 shrink-0 text-primary" />
+                <div>
+                  <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-primary">
+                    Reçu de Stationnement · Sortie Validée
+                  </p>
+                  <p className="mt-1 text-base font-extrabold text-white">
+                    {recentReceipt.parking?.name} · {recentReceipt.referenceCode}
+                  </p>
+                  <p className="mt-0.5 text-xs text-white/75">
+                    {recentReceipt.floorName} · Durée :{' '}
+                    <strong>{recentReceipt.durationMinutes} min</strong> ({recentReceipt.hourlyRate}{' '}
+                    MAD/h)
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-col items-end gap-2">
+                <div className="rounded-2xl border border-primary/40 bg-[#07140A] px-4 py-2.5 text-right">
+                  <p className="text-[10px] font-bold uppercase text-primary">Total payé</p>
+                  <p className="text-xl font-black text-primary">
+                    {recentReceipt.totalAmountMad} MAD
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTicketModal(recentReceipt)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-extrabold text-[#07140A] transition hover:bg-primary-soft"
+                >
+                  <Receipt size={14} /> Voir / Imprimer Ticket
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {recentAutoRejected && (
           <div className="rounded-3xl border border-danger/40 bg-danger/10 p-5">
             <div className="flex items-start gap-3">
@@ -237,6 +293,8 @@ export function ActivePass() {
           actionLabel="Explore Parkings"
           actionTo="/app"
         />
+
+        <ParkingReceiptModal receipt={ticketModal} onClose={() => setTicketModal(null)} />
       </div>
     );
   }
@@ -252,16 +310,13 @@ export function ActivePass() {
         )
       : pass.lastDistanceMeters;
 
-  const arrivalRadius = pass.arrivalRadiusMeters ?? 10;
-  const extUsed = pass.trafficExtensionsCount ?? 0;
-  const extMax = pass.maxTrafficExtensions ?? 2;
-  const canExtendTraffic = extUsed < extMax;
+  const arrivalRadius = pass.arrivalRadiusMeters ?? 15;
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
         <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
-          Live GPS Digital Pass
+          Pass Actif
         </p>
         <h1 className="mt-1 text-2xl font-extrabold text-white sm:text-3xl">
           Active Parking Ticket
@@ -270,8 +325,8 @@ export function ActivePass() {
 
       <div
         className={cn(
-          'overflow-hidden rounded-3xl border bg-[#131920] shadow-card',
-          isCheckedIn ? 'border-primary/40' : 'border-warning/40',
+          'overflow-hidden rounded-3xl border bg-[#12171D]',
+          isCheckedIn ? 'border-primary/40' : 'border-white/10',
         )}
       >
         <div className="relative h-48">
@@ -308,23 +363,26 @@ export function ActivePass() {
         </div>
 
         <div className="space-y-5 p-6">
+          {/* Artistic Cyber Boarding-Pass QR Code */}
+          <QrTicketCard pass={pass} />
+
           {/* Live GPS ETA Countdown + Distance Verification Box */}
           {!isCheckedIn && (
-            <div className="rounded-2xl border border-primary/25 bg-[#0A1410] p-4">
+            <div className="rounded-2xl border border-white/10 bg-[#0B0E11] p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
-                  <Radio size={16} className="animate-pulse text-primary" />
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-primary">
+                  <Radio size={15} className="text-primary" />
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-white">
                     Suivi GPS &amp; Délai d&apos;Arrivée
                   </p>
                 </div>
-                <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-bold text-white/80">
-                  Validation auto à l&apos;entrée
+                <span className="rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-[11px] font-bold text-primary">
+                  Validation auto à l&apos;arrivée (≤ {arrivalRadius}m)
                 </span>
               </div>
 
-              <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                <div className="rounded-2xl border border-white/[0.07] bg-[#0B0E11] p-3">
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div className="rounded-2xl border border-white/[0.07] bg-[#12171D] p-3.5">
                   <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-muted">
                     <Timer size={12} className="text-primary" /> Temps restant
                   </p>
@@ -339,11 +397,11 @@ export function ActivePass() {
                     {remainingMs !== null ? formatCountdown(remainingMs) : `${pass.estimatedArrivalMinutes} min`}
                   </p>
                   <p className="text-[10px] text-muted">
-                    ETA : {pass.estimatedArrivalMinutes} min total
+                    Délai estimé : {pass.estimatedArrivalMinutes} min
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-white/[0.07] bg-[#0B0E11] p-3">
+                <div className="rounded-2xl border border-white/[0.07] bg-[#12171D] p-3.5">
                   <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-muted">
                     <MapPin size={12} className="text-primary" /> Distance GPS
                   </p>
@@ -358,84 +416,16 @@ export function ActivePass() {
                     {liveDistanceMeters !== null ? `${liveDistanceMeters} m` : '—'}
                   </p>
                   <p className="text-[10px] text-muted">
-                    Confirmation auto à l&apos;arrivée
-                  </p>
-                </div>
-
-                <div className="rounded-2xl border border-white/[0.07] bg-[#0B0E11] p-3">
-                  <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-muted">
-                    <AlertTriangle size={12} className="text-warning" /> Embouteillage (+15m)
-                  </p>
-                  <p className="mt-1 text-2xl font-extrabold text-warning">
-                    {extUsed} / {extMax}
-                  </p>
-                  <p className="text-[10px] text-muted">
-                    {canExtendTraffic ? 'Prolongation +15 min dispo' : 'Limite atteinte'}
+                    Ouvrez Maps pour lancer l&apos;itinéraire
                   </p>
                 </div>
               </div>
 
-              <p className="mt-3 text-[11px] leading-relaxed text-white/75">
-                Votre réservation est <strong className="text-primary">validée automatiquement</strong>{' '}
-                dès votre arrivée à l&apos;entrée du parking. En cas d&apos;embouteillage,{' '}
-                <strong className="text-warning">+15 min</strong> sont ajoutées automatiquement. Si
-                le délai expire avant votre arrivée, la place est libérée automatiquement.
+              <p className="mt-3 text-[11px] leading-relaxed text-muted">
+                Lancez l&apos;itinéraire dans <strong className="text-white">Maps</strong> : dès que
+                votre véhicule arrive à moins de <strong className="text-primary">{arrivalRadius} m</strong>{' '}
+                du parking, votre entrée est enregistrée automatiquement et notifiée au responsable.
               </p>
-
-              {/* Traffic Extension & Live GPS Test Controls */}
-              <div className="mt-3.5 flex flex-wrap gap-2 border-t border-white/[0.07] pt-3.5">
-                {canExtendTraffic && (
-                  <button
-                    type="button"
-                    disabled={pinging}
-                    onClick={() =>
-                      sendGpsPing({
-                        lat: coords.lat,
-                        lng: coords.lng,
-                        trafficDelay: true,
-                      })
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-warning/35 bg-warning/15 px-3 py-2 text-[11px] font-extrabold text-warning transition hover:bg-warning/25 disabled:opacity-50"
-                  >
-                    <Clock3 size={13} /> Trafic / Embouteillage (+15 min)
-                  </button>
-                )}
-
-                {pass.parking && (
-                  <>
-                    <button
-                      type="button"
-                      disabled={pinging}
-                      onClick={() =>
-                        sendGpsPing({
-                          // ~6 meters north of parking coordinates
-                          lat: pass.parking.latitude + 0.000054,
-                          lng: pass.parking.longitude,
-                        })
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-primary/35 bg-primary/15 px-3 py-2 text-[11px] font-extrabold text-primary transition hover:bg-primary/25 disabled:opacity-50"
-                    >
-                      <CheckCircle2 size={13} /> Simuler Arrivée au Parking
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={pinging}
-                      onClick={() =>
-                        sendGpsPing({
-                          // ~250 meters away from parking + expired timer evaluation
-                          lat: pass.parking.latitude + 0.00225,
-                          lng: pass.parking.longitude,
-                          forceEvaluateExpiry: true,
-                        })
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-danger/35 bg-danger/15 px-3 py-2 text-[11px] font-extrabold text-danger transition hover:bg-danger/25 disabled:opacity-50"
-                    >
-                      <XCircle size={13} /> Simuler Retard (Expiration)
-                    </button>
-                  </>
-                )}
-              </div>
             </div>
           )}
 
