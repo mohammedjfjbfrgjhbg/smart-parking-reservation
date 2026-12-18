@@ -19,8 +19,22 @@ const parkingSpotSchema = new mongoose.Schema(
     floor: {
       type: Number,
       default: 1,
-      min: [-5, 'L\'étage doit être supérieur ou égal à -5.'],
+      min: [-5, "L'étage doit être supérieur ou égal à -5."],
       max: [20, "L'étage ne peut pas dépasser 20."],
+    },
+    status: {
+      type: String,
+      enum: {
+        values: ['free', 'reserved', 'occupied'],
+        message: 'Statut de place invalide.',
+      },
+      default: 'free',
+      index: true,
+    },
+    currentReservationId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Reservation',
+      default: null,
     },
     isActive: {
       type: Boolean,
@@ -34,9 +48,9 @@ const parkingSpotSchema = new mongoose.Schema(
   },
 );
 
-// Un même numéro ne peut pas exister deux fois dans un parking.
 parkingSpotSchema.index({ parkingId: 1, spotNumber: 1 }, { unique: true });
 parkingSpotSchema.index({ parkingId: 1, isActive: 1 });
+parkingSpotSchema.index({ parkingId: 1, floor: 1, status: 1, isActive: 1 });
 
 const ParkingSpot = mongoose.models.ParkingSpot || mongoose.model('ParkingSpot', parkingSpotSchema);
 

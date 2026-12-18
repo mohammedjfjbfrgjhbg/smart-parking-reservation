@@ -35,3 +35,6 @@ desktop.ini
 # Test artefacts
 playwright-report/
 test-results/
+
+# Runtime user uploads
+backend/uploads/

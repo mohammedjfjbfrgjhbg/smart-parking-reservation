@@ -3,6 +3,56 @@ import { DEFAULT_TIMEZONE, isValidTimeZone } from '../utils/time.js';
 
 const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+const floorSchema = new mongoose.Schema(
+  {
+    floorNumber: {
+      type: Number,
+      required: true,
+      min: -5,
+      max: 20,
+    },
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 60,
+    },
+    totalSpots: {
+      type: Number,
+      required: true,
+      min: 1,
+      max: 200,
+    },
+    vehicleType: {
+      type: String,
+      enum: ['cars', 'motorcycles', 'both'],
+      default: 'both',
+    },
+  },
+  { _id: false },
+);
+
+const imageSchema = new mongoose.Schema(
+  {
+    url: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    caption: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: 120,
+    },
+    isCover: {
+      type: Boolean,
+      default: false,
+    },
+  },
+  { _id: false },
+);
+
 const parkingSchema = new mongoose.Schema(
   {
     name: {
@@ -28,6 +78,7 @@ const parkingSchema = new mongoose.Schema(
       type: String,
       required: [true, 'La ville est obligatoire.'],
       trim: true,
+      default: 'Casablanca',
       maxlength: [80, 'La ville ne peut pas dépasser 80 caractères.'],
     },
     latitude: {
@@ -42,17 +93,55 @@ const parkingSchema = new mongoose.Schema(
       min: [-180, 'La longitude doit être comprise entre -180 et 180.'],
       max: [180, 'La longitude doit être comprise entre -180 et 180.'],
     },
+    images: {
+      type: [imageSchema],
+      default: [],
+    },
+    logo: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    amenities: {
+      type: [String],
+      default: ['24/7 Access', 'CCTV', 'Lighting', 'Security'],
+    },
+    floors: {
+      type: [floorSchema],
+      default: [{ floorNumber: 1, name: 'Floor 1', totalSpots: 10 }],
+    },
+    pricePerHour: {
+      type: Number,
+      min: 0,
+      default: 10,
+    },
+    ownerId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+      index: true,
+    },
+    ownerName: {
+      type: String,
+      trim: true,
+      maxlength: 100,
+      default: '',
+    },
+    phone: {
+      type: String,
+      trim: true,
+      maxlength: 40,
+      default: '',
+    },
     openingTime: {
       type: String,
-      required: [true, "L'heure d'ouverture est obligatoire."],
       match: [timePattern, "L'heure doit être au format HH:mm."],
-      default: '08:00',
+      default: '00:00',
     },
     closingTime: {
       type: String,
-      required: [true, "L'heure de fermeture est obligatoire."],
       match: [timePattern, "L'heure doit être au format HH:mm."],
-      default: '20:00',
+      default: '23:59',
     },
     timezone: {
       type: String,

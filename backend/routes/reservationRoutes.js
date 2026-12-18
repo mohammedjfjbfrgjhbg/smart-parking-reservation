@@ -2,11 +2,15 @@ import { Router } from 'express';
 import * as reservationController from '../controllers/reservationController.js';
 import { requireAdmin, requireAuth } from '../middlewares/auth.js';
 import { validate } from '../middlewares/validate.js';
-import { reservationCreateSchema, reservationListQuerySchema } from '../validators/schemas.js';
+import {
+  reassignSpotSchema,
+  reservationCreateSchema,
+  reservationGpsPingSchema,
+  reservationListQuerySchema,
+} from '../validators/schemas.js';
 
 const router = Router();
 
-// /me doit être déclaré avant /:id/cancel
 router.get(
   '/me',
   requireAuth,
@@ -16,7 +20,13 @@ router.get(
 
 router.post('/', requireAuth, validate(reservationCreateSchema), reservationController.create);
 
-// Lecture et filtrage globaux : administrateur uniquement
+router.post(
+  '/:id/gps-ping',
+  requireAuth,
+  validate(reservationGpsPingSchema),
+  reservationController.gpsPing,
+);
+
 router.get(
   '/',
   requireAuth,
@@ -26,5 +36,14 @@ router.get(
 );
 
 router.patch('/:id/cancel', requireAuth, reservationController.cancel);
+router.patch('/:id/check-in', requireAuth, requireAdmin, reservationController.checkIn);
+router.patch(
+  '/:id/reassign',
+  requireAuth,
+  requireAdmin,
+  validate(reassignSpotSchema),
+  reservationController.reassign,
+);
+router.patch('/:id/check-out', requireAuth, requireAdmin, reservationController.checkOut);
 
 export default router;

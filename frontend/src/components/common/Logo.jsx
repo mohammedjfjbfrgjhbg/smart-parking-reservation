@@ -1,12 +1,16 @@
 import { Link } from 'react-router-dom';
+import logoImg from '../../assets/logo.webp';
 import { cn } from '../../utils/cn.js';
 
 export function Logo({ compact = false, to = '/', className }) {
   return (
-    <Link to={to} className={cn('group inline-flex items-center gap-3', className)} aria-label="Smart Parking — accueil">
-      <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-[#07140A] shadow-[0_10px_28px_-10px_rgba(117,247,121,.9)] transition-transform group-hover:scale-105">
-        <span className="text-xl font-extrabold leading-none">P</span>
-        <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-background bg-primary" />
+    <Link
+      to={to}
+      className={cn('group inline-flex items-center gap-3', className)}
+      aria-label="Smart Parking — Home"
+    >
+      <span className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-primary/30 bg-[#0B0E11] shadow-[0_0_20px_-4px_rgba(117,247,121,0.55)] transition-transform group-hover:scale-105">
+        <img src={logoImg} alt="SmartParking Logo" className="h-full w-full object-cover" />
       </span>
       {!compact && (
         <span className="flex flex-col leading-none">

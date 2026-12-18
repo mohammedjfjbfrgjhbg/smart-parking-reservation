@@ -1,37 +1,18 @@
 import { Link, Outlet } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { Logo } from '../components/common/Logo.jsx';
-import hero from '../assets/hero-parking.svg';
+import authHero from '../assets/auth-hero.jpg';
 
 export function AuthLayout() {
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
-      <div className="relative hidden overflow-hidden border-r border-white/[0.06] lg:block">
-        <img src={hero} alt="" className="absolute inset-0 h-full w-full object-cover" />
-        <div className="absolute inset-0 bg-gradient-to-tr from-[#07100B]/90 via-background/20 to-transparent" />
-        <div className="relative flex h-full flex-col justify-between p-10 xl:p-14">
-          <Logo />
-          <div className="max-w-md">
-            <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-primary">
-              <span className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-primary" /> Disponibilités en direct
-            </p>
-            <h1 className="text-4xl font-extrabold leading-[1.1] tracking-tight text-white xl:text-5xl">
-              Votre place vous attend, <span className="text-primary">déjà réservée.</span>
-            </h1>
-            <p className="mt-4 text-sm leading-relaxed text-white/60">
-              Explorez les parkings de Casablanca, visualisez les places libres et réservez
-              votre créneau en quelques secondes.
-            </p>
-            <div className="mt-7 flex flex-wrap gap-x-6 gap-y-3 text-xs font-semibold text-white/70">
-              {['Réservation en 1 clic', 'Aucun double créneau', 'Annulation gratuite'].map((item) => (
-                <span key={item} className="inline-flex items-center gap-2">
-                  <CheckCircle2 size={15} className="text-primary" /> {item}
-                </span>
-              ))}
-            </div>
-          </div>
-          <p className="text-[11px] text-white/30">Données de démonstration · Casablanca, Maroc</p>
-        </div>
+      <div className="relative hidden overflow-hidden border-r border-white/[0.06] bg-[#091119] lg:block">
+        <img
+          src={authHero}
+          alt="SmartParking Casablanca"
+          className="h-full w-full object-cover object-center"
+        />
+        <div className="pointer-events-none absolute inset-y-0 right-0 w-24 bg-gradient-to-l from-[#0A0E13] to-transparent" />
       </div>
 
       <div className="flex min-h-screen flex-col bg-[#0A0E13]">

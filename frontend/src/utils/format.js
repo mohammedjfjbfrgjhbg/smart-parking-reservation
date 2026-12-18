@@ -2,33 +2,32 @@ import { DateTime } from 'luxon';
 
 export const PARKING_TZ = 'Africa/Casablanca';
 
-export function today() {
-  return DateTime.now().setZone(PARKING_TZ).toFormat('yyyy-MM-dd');
-}
+const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').trim();
+const BACKEND_ORIGIN = API_BASE.replace(/\/api\/?$/, '');
 
-export function nextHour() {
-  return DateTime.now().setZone(PARKING_TZ).plus({ hours: 1 }).startOf('hour').toFormat('HH:mm');
+export function resolveImageUrl(url) {
+  if (!url) return 'https://images.unsplash.com/photo-1506521781263-d8422e82f27a?auto=format&fit=crop&w=1200&q=80';
+  if (/^https?:\/\//i.test(url) || url.startsWith('data:')) return url;
+  return `${BACKEND_ORIGIN}${url.startsWith('/') ? url : `/${url}`}`;
 }
 
 export function formatDate(date) {
   if (!date) return '—';
   const value = String(date);
-  // Une date calendaire (YYYY-MM-DD) ne doit pas être décalée par un fuseau :
-  // Chrome et Node peuvent avoir des bases tzdata différentes.
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     const calendarDate = DateTime.fromISO(value);
-    return calendarDate.isValid ? calendarDate.setLocale('fr').toFormat('dd LLL yyyy') : value;
+    return calendarDate.isValid ? calendarDate.setLocale('en').toFormat('dd LLL yyyy') : value;
   }
   const parsed = DateTime.fromISO(value, { setZone: true }).setZone(PARKING_TZ);
   if (!parsed.isValid) return value;
-  return parsed.setLocale('fr').toFormat('dd LLL yyyy');
+  return parsed.setLocale('en').toFormat('dd LLL yyyy');
 }
 
 export function formatDateTime(date) {
   if (!date) return '—';
   const parsed = DateTime.fromISO(String(date), { setZone: true }).setZone(PARKING_TZ);
   if (!parsed.isValid) return String(date);
-  return parsed.setLocale('fr').toFormat('dd LLL yyyy, HH:mm');
+  return parsed.setLocale('en').toFormat('dd LLL yyyy, HH:mm');
 }
 
 export function formatTime(date) {
@@ -39,27 +38,38 @@ export function formatTime(date) {
 }
 
 export function statusLabel(status) {
-  return {
-    confirmed: 'Confirmée',
-    cancelled: 'Annulée',
-    completed: 'Terminée',
-    available: 'Disponible',
-    reserved: 'Réservée',
-    inactive: 'Indisponible',
-  }[status] || status;
+  return (
+    {
+      reserved: 'Reserved (On the way)',
+      checked_in: 'Checked In (Parked)',
+      completed: 'Completed',
+      cancelled: 'Cancelled',
+      free: 'Free',
+      occupied: 'Occupied',
+      available: 'Open',
+      full: 'Full',
+    }[status] || status
+  );
 }
 
 export function statusTone(status) {
-  return {
-    confirmed: 'bg-primary/15 text-primary',
-    cancelled: 'bg-danger/15 text-danger',
-    completed: 'bg-white/10 text-muted',
-    available: 'bg-primary/15 text-primary',
-    reserved: 'bg-danger/15 text-danger',
-    inactive: 'bg-white/10 text-muted',
-  }[status] || 'bg-white/10 text-muted';
+  return (
+    {
+      reserved: 'bg-warning/15 text-warning border border-warning/25',
+      checked_in: 'bg-primary/15 text-primary border border-primary/25',
+      completed: 'bg-white/10 text-muted border border-white/10',
+      cancelled: 'bg-danger/15 text-danger border border-danger/25',
+      free: 'bg-primary/15 text-primary border border-primary/25',
+      occupied: 'bg-danger/15 text-danger border border-danger/25',
+      available: 'bg-primary/15 text-primary border border-primary/25',
+      full: 'bg-danger/15 text-danger border border-danger/25',
+    }[status] || 'bg-white/10 text-muted'
+  );
 }
 
-export function reservationLabel(reservation) {
-  return `${reservation.date || formatDate(reservation.startAt)} · ${reservation.startTime || formatTime(reservation.startAt)} – ${reservation.endTime || formatTime(reservation.endAt)}`;
+export function formatKm(distanceKm) {
+  if (distanceKm === null || distanceKm === undefined || Number.isNaN(Number(distanceKm))) return null;
+  const n = Number(distanceKm);
+  if (n < 1) return `${Math.round(n * 1000)} m`;
+  return `${n.toFixed(1)} km`;
 }

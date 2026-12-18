@@ -97,8 +97,9 @@ export function AuthProvider({ children }) {
       register,
       logout,
       updateUser,
+      persistSession,
     }),
-    [token, user, loading, login, register, logout, updateUser],
+    [token, user, loading, login, register, logout, updateUser, persistSession],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

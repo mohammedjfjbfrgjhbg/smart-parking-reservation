@@ -2,26 +2,30 @@ import { createServer } from 'node:http';
 import app from './app.js';
 import { connectDB, disconnectDB } from './config/db.js';
 import { env } from './config/env.js';
+import { initSocket } from './config/socket.js';
+import { sweepExpiredReservations } from './services/reservationService.js';
 
-/**
- * Point d'entrée universel.
- *
- * - Vercel détecte l'export par défaut de `index.js` et exécute l'application
- *   Express comme une Vercel Function (aucun `app.listen` en production).
- * - En local, un serveur HTTP classique est démarré avec arrêt propre.
- */
 export default app;
 
 const isVercel = Boolean(process.env.VERCEL);
 
 if (!isVercel) {
   const server = createServer(app);
+  initSocket(server);
 
   async function start() {
     try {
       await connectDB();
+      // Periodic 15-second sweeper to auto-reject expired GPS no-show reservations and free spots
+      const sweepTimer = setInterval(() => {
+        sweepExpiredReservations().catch((err) => {
+          console.error('GPS expiry sweep error:', err.message);
+        });
+      }, 15_000);
+      sweepTimer.unref();
+
       server.listen(env.port, () => {
-        console.log(`🚀 Smart Parking API: http://localhost:${env.port}`);
+        console.log(`🚀 Smart Parking Casablanca API + Socket.IO: http://localhost:${env.port}`);
         console.log(`📚 Environment: ${env.nodeEnv}`);
       });
     } catch (error) {

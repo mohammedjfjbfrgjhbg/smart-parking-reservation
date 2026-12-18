@@ -1,185 +1,174 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  ArrowUpRight,
-  CalendarDays,
-  CalendarX2,
-  CarFront,
-  Clock3,
-  MapPin,
-  Ticket,
-  XCircle,
-} from 'lucide-react';
-import { PageHeader } from '../components/common/PageHeader.jsx';
-import { StatusBadge } from '../components/common/Badge.jsx';
-import { EmptyState } from '../components/common/EmptyState.jsx';
-import { ConfirmDialog } from '../components/common/ConfirmDialog.jsx';
+import { Clock3, Layers, MapPin, Navigation, Ticket, XCircle } from 'lucide-react';
 import { LoadingScreen } from '../components/common/Spinner.jsx';
+import { EmptyState } from '../components/common/EmptyState.jsx';
 import { reservationService } from '../services/reservationService.js';
 import { apiError } from '../services/api.js';
 import { useToast } from '../context/ToastContext.jsx';
+import { useSocket } from '../context/SocketContext.jsx';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
+import { formatDateTime, statusLabel, statusTone } from '../utils/format.js';
 import { cn } from '../utils/cn.js';
-import { formatDate } from '../utils/format.js';
 
-const TABS = [
-  { key: 'all', label: 'Toutes' },
-  { key: 'confirmed', label: 'Actives' },
-  { key: 'completed', label: 'Terminées' },
-  { key: 'cancelled', label: 'Annulées' },
+const FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'active', label: 'Active' },
+  { id: 'completed', label: 'Completed' },
+  { id: 'cancelled', label: 'Cancelled' },
 ];
 
 export function MyReservations() {
-  useDocumentTitle('Mes réservations');
+  useDocumentTitle('History — Smart Parking');
   const toast = useToast();
-  const [reservations, setReservations] = useState([]);
-  const [tab, setTab] = useState('all');
+  const { socket } = useSocket();
+  const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [target, setTarget] = useState(null);
-  const [cancelling, setCancelling] = useState(false);
+  const [filter, setFilter] = useState('all');
 
-  const load = () => {
-    setLoading(true);
-    reservationService.mine()
-      .then(setReservations)
-      .catch((error) => toast.error(apiError(error, 'Impossible de charger vos réservations.')))
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
-
-  const filtered = useMemo(
-    () => (tab === 'all' ? reservations : reservations.filter((item) => item.status === tab)),
-    [reservations, tab],
-  );
-
-  const counts = useMemo(() => ({
-    all: reservations.length,
-    confirmed: reservations.filter((item) => item.status === 'confirmed').length,
-    completed: reservations.filter((item) => item.status === 'completed').length,
-    cancelled: reservations.filter((item) => item.status === 'cancelled').length,
-  }), [reservations]);
-
-  const cancel = async () => {
-    if (!target) return;
-    setCancelling(true);
+  const fetchHistory = useCallback(async () => {
     try {
-      await reservationService.cancel(target.id);
-      toast.success('Réservation annulée. Le créneau est de nouveau libre.');
-      setTarget(null);
-      load();
+      const data = await reservationService.listMine();
+      setItems(data);
     } catch (error) {
-      toast.error(apiError(error, 'Annulation impossible.'));
+      toast.error(apiError(error, 'Failed to load reservation history.'));
     } finally {
-      setCancelling(false);
+      setLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    fetchHistory();
+  }, [fetchHistory]);
+
+  useEffect(() => {
+    if (!socket) return undefined;
+    const onUpdated = () => fetchHistory();
+    socket.on('reservation:updated', onUpdated);
+    return () => socket.off('reservation:updated', onUpdated);
+  }, [socket, fetchHistory]);
+
+  const handleCancel = async (id) => {
+    try {
+      await reservationService.cancel(id);
+      toast.success('Reservation cancelled.');
+      fetchHistory();
+    } catch (error) {
+      toast.error(apiError(error, 'Unable to cancel reservation.'));
     }
   };
 
-  return (
-    <div className="space-y-7">
-      <PageHeader
-        eyebrow="Mon activité"
-        title="Mes réservations"
-        description="Retrouvez vos créneaux actifs, terminés et annulés."
-        actions={<Link to="/parkings" className="btn-primary text-xs">Nouvelle réservation <ArrowUpRight size={14} /></Link>}
-      />
+  const filtered = items.filter((item) => {
+    if (filter === 'active') return ['reserved', 'checked_in'].includes(item.status);
+    if (filter === 'completed') return item.status === 'completed';
+    if (filter === 'cancelled') return item.status === 'cancelled';
+    return true;
+  });
 
-      <div className="flex gap-1.5 overflow-x-auto rounded-2xl border border-white/[0.06] bg-card/60 p-1.5">
-        {TABS.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            onClick={() => setTab(item.key)}
-            className={cn(
-              'flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition',
-              tab === item.key ? 'bg-primary text-[#07140A]' : 'text-muted hover:bg-white/5 hover:text-white',
-            )}
-          >
-            {item.label}
-            <span className={cn('rounded-md px-1.5 py-0.5 text-[10px]', tab === item.key ? 'bg-black/15' : 'bg-white/8')}>
-              {counts[item.key]}
-            </span>
-          </button>
-        ))}
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
+            History & Passes
+          </p>
+          <h1 className="mt-1 text-2xl font-extrabold text-white sm:text-3xl">
+            My Parking History
+          </h1>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5 rounded-2xl border border-white/[0.07] bg-[#131920] p-1">
+          {FILTERS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setFilter(tab.id)}
+              className={cn(
+                'rounded-xl px-3.5 py-2 text-xs font-bold transition',
+                filter === tab.id ? 'bg-primary text-[#07140A]' : 'text-muted hover:text-white',
+              )}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {loading ? (
-        <LoadingScreen label="Chargement de vos réservations…" />
+        <LoadingScreen label="Loading reservation history..." />
       ) : filtered.length ? (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {filtered.map((reservation) => (
-            <article key={reservation.id} className="group overflow-hidden rounded-3xl border border-white/[0.06] bg-card/75 shadow-card transition hover:border-primary/20">
-              <div className="flex items-start justify-between gap-3 border-b border-dashed border-white/10 p-5">
-                <div className="flex items-start gap-3">
-                  <span className={cn(
-                    'flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl',
-                    reservation.status === 'confirmed' ? 'bg-primary/12 text-primary' : reservation.status === 'cancelled' ? 'bg-danger/12 text-danger' : 'bg-white/8 text-muted',
-                  )}>
-                    <Ticket size={19} />
-                  </span>
+        <div className="grid gap-4 md:grid-cols-2">
+          {filtered.map((item) => (
+            <div
+              key={item.id}
+              className="flex flex-col justify-between rounded-3xl border border-white/[0.07] bg-[#131920] p-5 shadow-card"
+            >
+              <div>
+                <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted">Référence · {reservation.id.slice(-8).toUpperCase()}</p>
-                    <h3 className="mt-0.5 text-base font-extrabold leading-snug text-white">{reservation.parking?.name || 'Parking'}</h3>
-                    <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted"><MapPin size={11} /> {reservation.parking?.city || '—'}</p>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
+                      {item.referenceCode}
+                    </span>
+                    <h3 className="mt-0.5 text-lg font-extrabold text-white">
+                      {item.parking?.name || 'Casablanca Parking'}
+                    </h3>
                   </div>
+                  <span className={cn('badge', statusTone(item.status))}>
+                    {statusLabel(item.status)}
+                  </span>
                 </div>
-                <StatusBadge status={reservation.status} />
+
+                <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted">
+                  <MapPin size={13} className="text-primary" /> {item.parking?.address}
+                </p>
+
+                <div className="mt-4 flex flex-wrap gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#0B0E11] px-3 py-1.5 font-bold text-white">
+                    <Layers size={13} className="text-primary" /> {item.floorName}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#0B0E11] px-3 py-1.5 text-muted">
+                    <Clock3 size={13} /> {formatDateTime(item.reservedAt)}
+                  </span>
+                </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 p-5 sm:grid-cols-3">
-                <Cell icon={CalendarDays} label="Date" value={formatDate(reservation.date)} />
-                <Cell icon={Clock3} label="Créneau" value={`${reservation.startTime} – ${reservation.endTime}`} />
-                <Cell icon={CarFront} label="Place" value={reservation.spot ? `${reservation.spot.spotNumber} · É${reservation.spot.floor}` : '—'} />
-              </div>
-
-              <div className="flex items-center justify-between gap-2 border-t border-white/[0.05] px-5 py-3.5">
-                <Link to={`/parkings/${reservation.parking?.id}`} className="inline-flex items-center gap-1.5 text-[11px] font-bold text-muted transition hover:text-primary">
-                  <MapPin size={12} /> Voir le parking
-                </Link>
-                {reservation.canCancel ? (
-                  <button type="button" onClick={() => setTarget(reservation)} className="inline-flex items-center gap-1.5 rounded-xl bg-danger/10 px-3 py-1.5 text-[11px] font-bold text-danger transition hover:bg-danger/20">
-                    <XCircle size={13} /> Annuler
-                  </button>
-                ) : reservation.status === 'confirmed' ? (
-                  <span className="text-[10px] font-semibold text-white/25">Créneau en cours</span>
-                ) : (
-                  <span className="text-[10px] font-semibold text-white/25">{reservation.status === 'cancelled' ? 'Annulée' : 'Terminée'}</span>
+              <div className="mt-5 flex flex-wrap gap-2 border-t border-white/[0.06] pt-4">
+                {['reserved', 'checked_in'].includes(item.status) && (
+                  <Link
+                    to={`/map?target=${item.parkingId}&navigate=1`}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-extrabold text-[#07140A]"
+                  >
+                    <Navigation size={13} /> Route
+                  </Link>
                 )}
+                {item.canCancel && (
+                  <button
+                    type="button"
+                    onClick={() => handleCancel(item.id)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2 text-xs font-bold text-danger hover:bg-danger/20"
+                  >
+                    <XCircle size={13} /> Cancel
+                  </button>
+                )}
+                <Link
+                  to={`/parkings/${item.parkingId}`}
+                  className="ml-auto inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-bold text-white hover:border-primary/40"
+                >
+                  View Parking
+                </Link>
               </div>
-            </article>
+            </div>
           ))}
         </div>
       ) : (
         <EmptyState
-          icon={tab === 'cancelled' ? CalendarX2 : CalendarDays}
-          title={tab === 'all' ? 'Aucune réservation pour l’instant' : 'Aucune réservation dans cette catégorie'}
-          description="Explorez les parkings et réservez votre première place en quelques secondes."
-          actionLabel="Explorer les parkings"
-          actionTo="/parkings"
+          icon={Ticket}
+          title="No Reservations Here"
+          description="Reserve a spot on any floor in Casablanca to see your parking history."
+          actionLabel="Browse Parkings"
+          actionTo="/app"
         />
       )}
-
-      <ConfirmDialog
-        open={Boolean(target)}
-        onClose={() => setTarget(null)}
-        onConfirm={cancel}
-        loading={cancelling}
-        danger
-        title="Annuler la réservation ?"
-        confirmLabel="Oui, annuler"
-        description={target ? `La place ${target.spot?.spotNumber || ''} au ${target.parking?.name || 'parking'} sera libérée pour le créneau ${target.startTime} – ${target.endTime}.` : ''}
-      />
-    </div>
-  );
-}
-
-function Cell({ icon: Icon, label, value }) {
-  return (
-    <div className="rounded-2xl bg-white/[0.03] p-3">
-      <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-muted">
-        <Icon size={11} /> {label}
-      </div>
-      <p className="mt-1 truncate text-xs font-extrabold text-white">{value}</p>
     </div>
   );
 }

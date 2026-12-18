@@ -32,6 +32,11 @@ const userSchema = new mongoose.Schema(
       default: 'user',
       immutable: false,
     },
+    avatar: {
+      type: String,
+      default: '',
+      trim: true,
+    },
   },
   {
     timestamps: { createdAt: true, updatedAt: true },
@@ -56,6 +61,7 @@ userSchema.methods.toPublicJSON = function toPublicJSON() {
     name: this.name,
     email: this.email,
     role: this.role,
+    avatar: this.avatar || '',
     createdAt: this.createdAt,
   };
 };

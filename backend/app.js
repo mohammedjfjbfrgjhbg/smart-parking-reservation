@@ -1,3 +1,4 @@
+import path from 'node:path';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -20,7 +21,7 @@ app.disable('x-powered-by');
 const allowedOrigins = new Set(env.clientUrls);
 
 function isOriginAllowed(origin) {
-  if (!origin) return true; // Requêtes serveur / Postman
+  if (!origin) return true;
   if (allowedOrigins.has(origin)) return true;
   if (env.allowVercelPreviews && /\.vercel\.app$/.test(new URL(origin).hostname)) return true;
   return false;
@@ -46,16 +47,19 @@ app.use(
   }),
 );
 app.use(compression());
-app.use(express.json({ limit: '100kb' }));
+app.use(express.json({ limit: '500kb' }));
 app.use(mongoSanitize({ replaceWith: '_' }));
 
 if (env.nodeEnv !== 'test') {
   app.use(morgan(env.nodeEnv === 'production' ? 'combined' : 'dev'));
 }
 
+// Static parking photos uploaded via Multer
+app.use('/uploads', express.static(path.resolve('uploads')));
+
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: env.nodeEnv === 'test' ? 10000 : 400,
+  limit: env.nodeEnv === 'test' ? 10000 : 600,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   skip: () => env.nodeEnv === 'test',
@@ -70,7 +74,6 @@ const authLimiter = rateLimit({
   skip: () => env.nodeEnv === 'test',
 });
 
-// Connexion paresseuse et mise en cache : compatible Vercel Functions.
 app.use(async (req, _res, next) => {
   try {
     await connectDB();
@@ -82,8 +85,8 @@ app.use(async (req, _res, next) => {
 
 app.get('/', (_req, res) => {
   res.json({
-    name: 'Smart Parking API',
-    version: '1.0.0',
+    name: 'Smart Parking Casablanca API',
+    version: '2.0.0',
     documentation: '/docs/API.md',
     health: '/api/health',
   });
@@ -104,7 +107,8 @@ app.get('/api/health', (_req, res) => {
 
 app.use('/api', apiLimiter);
 app.use('/api/auth', authLimiter, authRoutes);
-app.use('/api', routes);app.use(notFoundHandler);
+app.use('/api', routes);
+app.use(notFoundHandler);
 app.use(errorHandler);
 
 export default app;

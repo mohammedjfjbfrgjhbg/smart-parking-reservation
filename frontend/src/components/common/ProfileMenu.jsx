@@ -2,24 +2,42 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { LogOut, Settings, ShieldCheck, UserRound } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
+import { resolveImageUrl } from '../../utils/format.js';
 import { cn } from '../../utils/cn.js';
 
-export function Avatar({ user, size = 'md' }) {
+export function Avatar({ user, src, size = 'md', className = '' }) {
   const initials = (user?.name || 'Utilisateur')
     .split(' ')
     .map((part) => part[0])
     .slice(0, 2)
     .join('')
     .toUpperCase();
-  const dimensions = size === 'lg' ? 'h-14 w-14 text-base' : size === 'sm' ? 'h-8 w-8 text-[10px]' : 'h-10 w-10 text-xs';
+  const dimensions =
+    size === 'lg'
+      ? 'h-16 w-16 text-base'
+      : size === 'sm'
+        ? 'h-9 w-9 text-[11px]'
+        : 'h-10 w-10 text-xs';
+  const rawSrc = src || user?.avatar || '';
+  const resolvedSrc = rawSrc ? resolveImageUrl(rawSrc) : '';
+
   return (
     <span
       className={cn(
-        'flex shrink-0 items-center justify-center rounded-2xl border border-primary/20 bg-primary/12 font-extrabold text-primary',
+        'flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-primary/35 bg-primary/12 font-extrabold text-primary',
         dimensions,
+        className,
       )}
     >
-      {initials}
+      {resolvedSrc ? (
+        <img
+          src={resolvedSrc}
+          alt={user?.name || 'Profile'}
+          className="h-full w-full rounded-full object-cover"
+        />
+      ) : (
+        initials
+      )}
     </span>
   );
 }

@@ -1,251 +1,352 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
-  CarFront,
-  LayoutGrid,
-  Pencil,
-  Plus,
-  Power,
-  Save,
+  ArrowRightLeft,
+  CheckCircle2,
+  LogOut,
+  PlusCircle,
+  RefreshCw,
+  UserCheck,
 } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader.jsx';
-import { ConfirmDialog } from '../../components/common/ConfirmDialog.jsx';
 import { Modal } from '../../components/common/Modal.jsx';
+import { StatusBadge } from '../../components/common/Badge.jsx';
 import { LoadingScreen } from '../../components/common/Spinner.jsx';
-import { EmptyState } from '../../components/common/EmptyState.jsx';
+import { FloorBayMap } from '../../components/parking/FloorBayMap.jsx';
 import { parkingService } from '../../services/parkingService.js';
+import { reservationService } from '../../services/reservationService.js';
 import { apiError } from '../../services/api.js';
 import { useToast } from '../../context/ToastContext.jsx';
+import { useSocket } from '../../context/SocketContext.jsx';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js';
+import { formatDateTime } from '../../utils/format.js';
 import { cn } from '../../utils/cn.js';
 
-const EMPTY_FORM = { spotNumber: '', floor: '1', isActive: true };
-
 export function AdminSpots() {
-  useDocumentTitle('Gestion des places');
+  useDocumentTitle('Live Floors & Entry/Exit Ops — Admin');
   const toast = useToast();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [parkings, setParkings] = useState([]);
-  const [parkingId, setParkingId] = useState(searchParams.get('parking') || '');
-  const [spots, setSpots] = useState([]);
+  const { socket } = useSocket();
+
+  const [myParkingSummary, setMyParkingSummary] = useState(null);
+  const [selectedParkingId, setSelectedParkingId] = useState('');
+  const [board, setBoard] = useState(null);
+  const [activeFloorNumber, setActiveFloorNumber] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [loadingSpots, setLoadingSpots] = useState(false);
-  const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState(EMPTY_FORM);
-  const [saving, setSaving] = useState(false);
-  const [target, setTarget] = useState(null);
-  const [deactivating, setDeactivating] = useState(false);
+  const [reassignTarget, setReassignTarget] = useState(null);
+  const [newSpotId, setNewSpotId] = useState('');
 
   useEffect(() => {
-    parkingService.list({ includeInactive: true })
-      .then((data) => {
-        setParkings(data);
-        if (!parkingId && data.length) {
-          setParkingId(data[0].id);
-          setSearchParams({ parking: data[0].id }, { replace: true });
-        }
+    parkingService
+      .list({ mine: true })
+      .then((list) => {
+        const single = list[0] || null;
+        setMyParkingSummary(single);
+        if (single) setSelectedParkingId(single.id);
       })
-      .catch((error) => toast.error(apiError(error, 'Impossible de charger les parkings.')))
+      .catch((error) => toast.error(apiError(error, 'Failed to load your parking.')))
       .finally(() => setLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [toast]);
 
-  const loadSpots = (id) => {
-    if (!id) { setSpots([]); return; }
-    setLoadingSpots(true);
-    parkingService.spots(id)
-      .then((data) => setSpots(data.spots || []))
-      .catch((error) => toast.error(apiError(error, 'Impossible de charger les places.')))
-      .finally(() => setLoadingSpots(false));
-  };
+  const loadBoard = useCallback(async () => {
+    if (!selectedParkingId) return;
+    try {
+      const data = await parkingService.getLiveBoard(selectedParkingId);
+      setBoard(data);
+      setActiveFloorNumber((prev) => {
+        const list = data?.parking?.floors || [];
+        if (prev !== null && list.some((f) => f.floorNumber === prev)) return prev;
+        return list[0]?.floorNumber ?? 1;
+      });
+    } catch (error) {
+      toast.error(apiError(error, 'Failed to load live floor board.'));
+    }
+  }, [selectedParkingId, toast]);
 
   useEffect(() => {
-    loadSpots(parkingId);
-    if (parkingId) setSearchParams({ parking: parkingId }, { replace: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [parkingId]);
+    loadBoard();
+  }, [loadBoard]);
 
-  const parking = parkings.find((item) => item.id === parkingId);
-  const floors = useMemo(() => [...new Set(spots.map((spot) => spot.floor))].sort((a, b) => a - b), [spots]);
-  const activeCount = spots.filter((spot) => spot.isActive).length;
+  // Real-time Socket.IO live sync for incoming bookings & spot updates
+  useEffect(() => {
+    if (!socket || !selectedParkingId) return undefined;
+    socket.emit('join:parking', selectedParkingId);
+    const refresh = () => loadBoard();
+    socket.on('reservation:created', refresh);
+    socket.on('reservation:updated', refresh);
+    socket.on('spot:updated', refresh);
+    socket.on('parking:updated', refresh);
+    return () => {
+      socket.emit('leave:parking', selectedParkingId);
+      socket.off('reservation:created', refresh);
+      socket.off('reservation:updated', refresh);
+      socket.off('spot:updated', refresh);
+      socket.off('parking:updated', refresh);
+    };
+  }, [socket, selectedParkingId, loadBoard]);
 
-  const openCreate = () => { setEditing(null); setForm(EMPTY_FORM); setFormOpen(true); };
-  const openEdit = (spot) => {
-    setEditing(spot);
-    setForm({ spotNumber: spot.spotNumber, floor: String(spot.floor), isActive: spot.isActive });
-    setFormOpen(true);
-  };
-
-  const onChange = (event) => {
-    const { name, value, type, checked } = event.target;
-    setForm((current) => ({ ...current, [name]: type === 'checkbox' ? checked : value }));
-  };
-
-  const save = async (event) => {
-    event.preventDefault();
-    if (!form.spotNumber.trim()) {
-      toast.error('Le numéro de place est obligatoire.');
-      return;
-    }
-    setSaving(true);
+  const handleCheckIn = async (resId) => {
     try {
-      const payload = { spotNumber: form.spotNumber.trim().toUpperCase(), floor: Number(form.floor), isActive: form.isActive };
-      if (editing) {
-        await parkingService.updateSpot(editing._id || editing.id, payload);
-        toast.success('Place mise à jour.');
-      } else {
-        await parkingService.createSpot(parkingId, payload);
-        toast.success('Place créée.');
-      }
-      setFormOpen(false);
-      setEditing(null);
-      loadSpots(parkingId);
+      await reservationService.checkIn(resId);
+      toast.success('Driver checked in! Spot marked occupied.');
+      loadBoard();
     } catch (error) {
-      toast.error(apiError(error, 'Enregistrement impossible.'));
-    } finally {
-      setSaving(false);
+      toast.error(apiError(error, 'Check-in failed.'));
     }
   };
 
-  const deactivate = async () => {
-    if (!target) return;
-    setDeactivating(true);
+  const handleCheckOut = async (resId) => {
     try {
-      await parkingService.deactivateSpot(target._id || target.id);
-      toast.success('Place désactivée.');
-      setTarget(null);
-      loadSpots(parkingId);
+      await reservationService.checkOut(resId);
+      toast.success('Driver checked out! Spot is free for clients.');
+      loadBoard();
     } catch (error) {
-      toast.error(apiError(error, 'Désactivation impossible.'));
-    } finally {
-      setDeactivating(false);
+      toast.error(apiError(error, 'Check-out failed.'));
     }
   };
 
-  if (loading) return <LoadingScreen label="Chargement des places…" />;
+  const handleSpotToggle = async (spot) => {
+    const nextStatus = spot.status === 'occupied' ? 'free' : 'occupied';
+    try {
+      await parkingService.setSpotStatus(spot.id, nextStatus);
+      toast.success(
+        nextStatus === 'occupied'
+          ? `Bay ${spot.spotNumber} marked Occupied (Red).`
+          : `Bay ${spot.spotNumber} marked Free (Green).`,
+      );
+      loadBoard();
+    } catch (error) {
+      toast.error(apiError(error, 'Could not update spot status.'));
+    }
+  };
+
+  const handleReassignSubmit = async (e) => {
+    e.preventDefault();
+    if (!reassignTarget || !newSpotId) return;
+    try {
+      await reservationService.reassign(reassignTarget.id, newSpotId);
+      toast.success('Driver reassigned to new spot / floor.');
+      setReassignTarget(null);
+      setNewSpotId('');
+      loadBoard();
+    } catch (error) {
+      toast.error(apiError(error, 'Reassign failed.'));
+    }
+  };
+
+  const freeSpots = useMemo(
+    () => (board?.parking?.spots || []).filter((s) => s.isActive && s.status === 'free'),
+    [board],
+  );
+
+  if (loading) return <LoadingScreen label="Loading live operations..." />;
+
+  const parking = board?.parking;
+  const activeReservations = board?.activeReservations || [];
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Administration"
-        title="Places de parking"
-        description="Gérez les places par parking, leur étage et leur disponibilité."
+        eyebrow="Live Operations"
+        title="Floors, Spots & Entry/Exit Control"
+        description="Monitor incoming driver passes, confirm check-ins, swap spots, and free spots on exit."
         actions={
-          <button type="button" onClick={openCreate} disabled={!parkingId} className="btn-primary text-xs disabled:opacity-40">
-            <Plus size={15} /> Nouvelle place
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            {(parking || myParkingSummary) && (
+              <span className="inline-flex items-center gap-2 rounded-2xl border border-primary/30 bg-primary/10 px-3.5 py-2 text-xs font-extrabold text-primary">
+                {(parking || myParkingSummary).name} · {(parking || myParkingSummary).freeSpots} Free
+              </span>
+            )}
+            <button type="button" onClick={loadBoard} className="btn-secondary py-2.5 text-xs">
+              <RefreshCw size={14} /> Refresh
+            </button>
+          </div>
         }
       />
 
-      <div className="surface-card flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center">
-        <div className="flex flex-1 items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><CarFront size={17} /></span>
-          <div className="flex-1">
-            <label htmlFor="parking-select" className="field-label mb-1">Parking</label>
-            <select id="parking-select" value={parkingId} onChange={(event) => setParkingId(event.target.value)} className="field-select py-2.5">
-              {parkings.map((item) => (
-                <option key={item.id} value={item.id}>{item.name} · {item.city}{item.isActive ? '' : ' (inactif)'}</option>
-              ))}
-            </select>
+      {!parking && (
+        <div className="rounded-3xl border border-primary/25 bg-[#131920] p-10 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-primary/30 bg-primary/10 text-primary">
+            <PlusCircle size={26} />
           </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="badge bg-primary/12 text-primary">{activeCount} actives</span>
-          <span className="badge bg-white/8 text-muted">{spots.length} total</span>
-          <span className="badge bg-sky-400/12 text-sky-300">{floors.length} étage(s)</span>
-        </div>
-      </div>
-
-      {loadingSpots ? (
-        <LoadingScreen label="Chargement des places…" />
-      ) : !parkingId ? (
-        <EmptyState icon={CarFront} title="Aucun parking" description="Créez d’abord un parking pour y ajouter des places." actionLabel="Gérer les parkings" actionTo="/admin/parkings" />
-      ) : !spots.length ? (
-        <EmptyState icon={LayoutGrid} title="Aucune place" description="Ajoutez la première place de ce parking." actionLabel="Créer une place" onAction={openCreate} />
-      ) : (
-        <div className="space-y-4">
-          {floors.map((floor) => {
-            const floorSpots = spots.filter((spot) => spot.floor === floor);
-            return (
-              <section key={floor} className="surface-card overflow-hidden">
-                <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-3">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-white/50">
-                    {floor === 0 ? 'Rez-de-chaussée' : `${floor}${floor === 1 ? 'er' : 'ème'} étage`}
-                  </p>
-                  <p className="text-[10px] font-semibold text-muted">{floorSpots.length} place(s)</p>
-                </div>
-                <div className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                  {floorSpots.map((spot) => (
-                    <div key={spot._id || spot.id} className={cn(
-                      'flex items-center gap-3 rounded-2xl border p-3',
-                      spot.isActive ? 'border-white/[0.06] bg-white/[0.025]' : 'border-white/[0.04] bg-white/[0.01] opacity-60',
-                    )}>
-                      <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[11px] font-extrabold', spot.isActive ? 'bg-primary/12 text-primary' : 'bg-white/8 text-white/40')}>
-                        {spot.spotNumber}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[11px] font-bold text-white">{spot.spotNumber}</p>
-                        <p className="text-[9px] font-semibold uppercase tracking-wider text-muted">{spot.isActive ? 'Active' : 'Inactive'} · étage {spot.floor}</p>
-                      </div>
-                      <button type="button" onClick={() => openEdit(spot)} className="rounded-lg p-1.5 text-muted transition hover:bg-white/10 hover:text-white" aria-label="Modifier la place"><Pencil size={13} /></button>
-                      <button
-                        type="button"
-                        onClick={() => setTarget(spot)}
-                        disabled={!spot.isActive}
-                        className="rounded-lg p-1.5 text-danger/70 transition hover:bg-danger/10 hover:text-danger disabled:opacity-25"
-                        aria-label="Désactiver la place"
-                      >
-                        <Power size={13} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            );
-          })}
+          <h3 className="mt-4 text-lg font-extrabold text-white">
+            Aucun parking associé à votre compte Admin
+          </h3>
+          <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-muted">
+            Votre compte est en mode Administrateur mais aucun parking n&apos;est encore configuré.
+            Créez votre parking unique (nom, logo, localisation Mapbox, photos et étages) pour activer
+            le contrôle en direct des places.
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Link to="/profile?setup=parking" className="btn-primary text-xs">
+              <PlusCircle size={15} /> Créer mon Parking maintenant
+            </Link>
+            <button type="button" onClick={loadBoard} className="btn-secondary text-xs">
+              <RefreshCw size={14} /> Actualiser
+            </button>
+          </div>
         </div>
       )}
 
+      {parking && (
+        <div className="grid gap-6 xl:grid-cols-[1.35fr_1fr]">
+          {/* Left: Interactive 2D Architectural Floor Map (Click vehicle to toggle Green <-> Red) */}
+          <div>
+            <FloorBayMap
+              floors={parking.floors || []}
+              currentFloor={
+                (parking.floors || []).find((f) => f.floorNumber === activeFloorNumber) ||
+                parking.floors?.[0] ||
+                null
+              }
+              spots={(parking.spots || []).filter(
+                (s) =>
+                  s.isActive &&
+                  s.floor ===
+                    (((parking.floors || []).find((f) => f.floorNumber === activeFloorNumber) ||
+                      parking.floors?.[0])?.floorNumber ?? 1),
+              )}
+              onSelectFloor={(floorNum) => setActiveFloorNumber(floorNum)}
+              onSelectSpot={(spot) => handleSpotToggle(spot)}
+              mode="admin"
+            />
+          </div>
+
+          {/* Right: Live Incoming Bookings & Active Cars Queue */}
+          <section className="rounded-3xl border border-white/[0.07] bg-[#131920] p-5">
+            <div className="flex items-center justify-between border-b border-white/[0.06] pb-3">
+              <div>
+                <h3 className="text-base font-extrabold text-white">Active Drivers Queue</h3>
+                <p className="text-xs text-muted">
+                  Real-time passes ({activeReservations.length} active)
+                </p>
+              </div>
+              <span
+                className={cn(
+                  'rounded-full px-3 py-1 text-[11px] font-extrabold',
+                  parking.isFull ? 'bg-danger/15 text-danger' : 'bg-primary/15 text-primary',
+                )}
+              >
+                Map: {parking.mapStatus.toUpperCase()}
+              </span>
+            </div>
+
+            <div className="mt-4 space-y-3">
+              {activeReservations.length ? (
+                activeReservations.map((res) => (
+                  <div
+                    key={res.id}
+                    className="rounded-2xl border border-white/[0.07] bg-[#0B0E11] p-4"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="text-xs font-extrabold text-primary">
+                          {res.referenceCode} · Floor {res.floor} ({res.spot?.spotNumber})
+                        </span>
+                        <h4 className="mt-0.5 text-sm font-extrabold text-white">
+                          {res.user?.name || 'Driver'}
+                        </h4>
+                        <p className="text-[11px] text-muted">
+                          {res.user?.email} · {formatDateTime(res.reservedAt)}
+                        </p>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                          {res.arrivalVerified ? (
+                            <span className="rounded-md border border-primary/40 bg-primary/15 px-2 py-0.5 text-primary">
+                              Arrivée GPS confirmée
+                            </span>
+                          ) : (
+                            <>
+                              {res.lastDistanceMeters !== null && res.lastDistanceMeters !== undefined && (
+                                <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-white/80">
+                                  GPS: {res.lastDistanceMeters} m
+                                </span>
+                              )}
+                              <span className="rounded-md border border-warning/30 bg-warning/10 px-2 py-0.5 text-warning">
+                                ETA: {res.estimatedArrivalMinutes || 15} min
+                                {res.trafficExtensionsCount > 0 ? ` (+${res.trafficExtensionsCount * 15}m)` : ''}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <StatusBadge status={res.status} />
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {res.status === 'reserved' && (
+                        <button
+                          type="button"
+                          onClick={() => handleCheckIn(res.id)}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-xs font-extrabold text-[#07140A]"
+                        >
+                          <UserCheck size={13} /> Confirm Entry
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReassignTarget(res);
+                          setNewSpotId(freeSpots[0]?.id || '');
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.05] px-3 py-2 text-xs font-bold text-white"
+                      >
+                        <ArrowRightLeft size={13} /> Change Spot
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCheckOut(res.id)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-sky-400/30 bg-sky-400/15 px-3 py-2 text-xs font-bold text-sky-300"
+                      >
+                        <LogOut size={13} /> Check-out (Free)
+                      </button>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <div className="rounded-2xl border border-white/[0.06] bg-[#0B0E11] p-8 text-center text-xs text-muted">
+                  <CheckCircle2 size={24} className="mx-auto mb-2 text-primary/60" />
+                  No active reserved or checked-in drivers at this parking right now.
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* Reassign Spot / Floor Modal */}
       <Modal
-        open={formOpen}
-        onClose={saving ? () => {} : () => { setFormOpen(false); setEditing(null); }}
-        title={editing ? 'Modifier la place' : 'Nouvelle place'}
-        description={parking ? `Parking : ${parking.name}` : undefined}
+        open={Boolean(reassignTarget)}
+        onClose={() => setReassignTarget(null)}
+        title="Change Driver Spot / Floor"
         size="sm"
-        footer={
-          <>
-            <button type="button" onClick={() => setFormOpen(false)} disabled={saving} className="btn-secondary text-xs">Annuler</button>
-            <button type="submit" form="spot-form" disabled={saving} className="btn-primary text-xs"><Save size={14} /> {saving ? 'Enregistrement…' : 'Enregistrer'}</button>
-          </>
-        }
       >
-        <form id="spot-form" onSubmit={save} className="space-y-4">
-          <div>
-            <label htmlFor="spotNumber" className="field-label">Numéro de place</label>
-            <input id="spotNumber" name="spotNumber" value={form.spotNumber} onChange={onChange} className="field-input uppercase" placeholder="A01" />
+        <form onSubmit={handleReassignSubmit} className="space-y-4 p-6">
+          <p className="text-xs text-muted">
+            Select a free spot to move{' '}
+            <strong className="text-white">{reassignTarget?.user?.name}</strong> (
+            {reassignTarget?.referenceCode}).
+          </p>
+          <select
+            required
+            value={newSpotId}
+            onChange={(e) => setNewSpotId(e.target.value)}
+            className="field-select"
+          >
+            {freeSpots.map((s) => (
+              <option key={s.id} value={s.id}>
+                Floor {s.floor} · {s.spotNumber}
+              </option>
+            ))}
+          </select>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setReassignTarget(null)} className="btn-secondary text-xs">
+              Cancel
+            </button>
+            <button type="submit" disabled={!newSpotId} className="btn-primary text-xs">
+              Confirm Reassign
+            </button>
           </div>
-          <div>
-            <label htmlFor="floor" className="field-label">Étage</label>
-            <input id="floor" name="floor" type="number" min="-5" max="20" value={form.floor} onChange={onChange} className="field-input" />
-          </div>
-          <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-4 py-3">
-            <input type="checkbox" name="isActive" checked={form.isActive} onChange={onChange} className="h-4 w-4 accent-[#75F779]" />
-            <span className="text-xs font-semibold text-white">Place active et réservable</span>
-          </label>
         </form>
       </Modal>
-
-      <ConfirmDialog
-        open={Boolean(target)}
-        onClose={() => setTarget(null)}
-        onConfirm={deactivate}
-        loading={deactivating}
-        danger
-        title="Désactiver cette place ?"
-        confirmLabel="Oui, désactiver"
-        description={target ? `La place ${target.spotNumber} ne sera plus réservable. L’historique est conservé.` : ''}
-      />
     </div>
   );
 }

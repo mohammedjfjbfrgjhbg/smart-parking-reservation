@@ -17,4 +17,18 @@ export const authService = {
     const response = await api.put('/profile/me', payload);
     return extractData(response).user;
   },
+  async uploadAvatar(file) {
+    const formData = new FormData();
+    formData.append('avatar', file);
+    const response = await api.post('/profile/avatar', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return extractData(response).user;
+  },
+  async becomeAdminParking(formData) {
+    const response = await api.post('/profile/become-admin', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return extractData(response);
+  },
 };
